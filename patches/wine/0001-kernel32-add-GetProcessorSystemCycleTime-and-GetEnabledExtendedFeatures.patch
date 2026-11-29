@@ -1,0 +1,54 @@
+diff --git a/dlls/kernel32/kernel32.spec b/dlls/kernel32/kernel32.spec
+index 5d6de13..4b11e8e 100644
+--- a/dlls/kernel32/kernel32.spec
++++ b/dlls/kernel32/kernel32.spec
+@@ -809,11 +809,12 @@
+ @ stdcall -import GetProcessIdOfThread(long)
+ @ stdcall GetProcessInformation(long long ptr long)
+ @ stdcall GetProcessIoCounters(long ptr)
++@ stdcall GetEnabledExtendedFeatures(int64) ntdll.RtlGetEnabledExtendedFeatures
+ @ stdcall -import GetProcessMitigationPolicy(long long ptr long)
+ @ stdcall -import GetProcessPreferredUILanguages(long ptr ptr ptr)
+ @ stdcall -import GetProcessPriorityBoost(long ptr)
+ @ stdcall -import GetProcessShutdownParameters(ptr ptr)
+-# @ stub GetProcessorSystemCycleTime
++@ stdcall GetProcessorSystemCycleTime(long ptr ptr)
+ @ stdcall -import GetProcessTimes(long ptr ptr ptr ptr)
+ # @ stub GetProcessUserModeExceptionPolicy
+ @ stdcall -import GetProcessVersion(long)
+diff --git a/dlls/kernel32/process.c b/dlls/kernel32/process.c
+index 9bbb18d..fff83d0 100644
+--- a/dlls/kernel32/process.c
++++ b/dlls/kernel32/process.c
+@@ -1026,3 +1026,31 @@ BOOL WINAPI UmsThreadYield(void *param)
+     SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+     return FALSE;
+ }
++
++/***********************************************************************
++ *           GetProcessorSystemCycleTime   (KERNEL32.@)
++ *
++ * Added for Avid Media Composer's audio engine. Reports one cycle counter
++ * per active processor in the group, taken from the performance counter.
++ */
++BOOL WINAPI GetProcessorSystemCycleTime( USHORT group, void *buffer, DWORD *length )
++{
++    DWORD count = GetActiveProcessorCount( group ), needed, i;
++    ULONG64 *cycles = buffer;
++
++    if (!length || !count) { SetLastError( ERROR_INVALID_PARAMETER ); return FALSE; }
++    needed = count * sizeof(ULONG64);
++    if (!buffer || *length < needed)
++    {
++        *length = needed;
++        SetLastError( ERROR_INSUFFICIENT_BUFFER );
++        return FALSE;
++    }
++    {
++        LARGE_INTEGER now;
++        QueryPerformanceCounter( &now );
++        for (i = 0; i < count; i++) cycles[i] = now.QuadPart;
++    }
++    *length = needed;
++    return TRUE;
++}

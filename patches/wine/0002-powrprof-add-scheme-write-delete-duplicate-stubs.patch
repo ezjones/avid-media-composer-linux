@@ -1,0 +1,50 @@
+diff --git a/dlls/powrprof/powrprof.spec b/dlls/powrprof/powrprof.spec
+index 24c6d1d..049bbce 100644
+--- a/dlls/powrprof/powrprof.spec
++++ b/dlls/powrprof/powrprof.spec
+@@ -32,3 +32,7 @@
+ @ stdcall WriteGlobalPwrPolicy (ptr)
+ @ stdcall WriteProcessorPwrScheme (long ptr)
+ @ stdcall WritePwrScheme (ptr str str ptr)
++@ stdcall PowerDuplicateScheme(ptr ptr ptr)
++@ stdcall PowerDeleteScheme(ptr ptr)
++@ stdcall PowerWriteFriendlyName(ptr ptr ptr ptr ptr long)
++@ stdcall PowerWriteDCValueIndex(ptr ptr ptr ptr long)
+diff --git a/dlls/powrprof/powrprof.c b/dlls/powrprof/powrprof.c
+index 505e07f..19d2771 100644
+--- a/dlls/powrprof/powrprof.c
++++ b/dlls/powrprof/powrprof.c
+@@ -374,6 +374,33 @@ HRESULT WINAPI PowerRegisterForEffectivePowerModeNotifications(ULONG version, EF
+     return E_NOTIMPL;
+ }
+ 
++DWORD WINAPI PowerDuplicateScheme(HKEY key, const GUID *src, GUID **dst)
++{
++    FIXME("(%p,%s,%p) semi-stub, returns the source scheme\n", key, debugstr_guid(src), dst);
++    if (!src || !dst) return ERROR_INVALID_PARAMETER;
++    if (!*dst && !(*dst = LocalAlloc(LMEM_FIXED, sizeof(GUID)))) return ERROR_NOT_ENOUGH_MEMORY;
++    **dst = *src;
++    return ERROR_SUCCESS;
++}
++
++DWORD WINAPI PowerDeleteScheme(HKEY key, const GUID *scheme)
++{
++    FIXME("(%p,%s) stub!\n", key, debugstr_guid(scheme));
++    return ERROR_SUCCESS;
++}
++
++DWORD WINAPI PowerWriteFriendlyName(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, UCHAR *buffer, DWORD size)
++{
++    FIXME("(%p,%s,%s,%s,%p,%lu) stub!\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), buffer, size);
++    return ERROR_SUCCESS;
++}
++
++DWORD WINAPI PowerWriteDCValueIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD index)
++{
++    FIXME("(%p,%s,%s,%s,0x%08lx) stub!\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
++    return ERROR_SUCCESS;
++}
++
+ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
+ {
+    switch(fdwReason) {

@@ -1,0 +1,64 @@
+diff --git a/dlls/mpr/wnet.c b/dlls/mpr/wnet.c
+index 7402848..a11a65f 100644
+--- a/dlls/mpr/wnet.c
++++ b/dlls/mpr/wnet.c
+@@ -461,7 +461,7 @@ static PWNetEnumerator _createConnectedEnumerator(DWORD dwScope, DWORD dwType,
+         ret->dwScope = dwScope;
+         ret->dwType  = dwType;
+         ret->dwUsage = dwUsage;
+-        ret->specific.handles = calloc(providerTable->numProviders, sizeof(HANDLE));
++        ret->specific.handles = calloc(providerTable ? max(providerTable->numProviders, 1) : 1, sizeof(HANDLE));
+         if (!ret->specific.handles)
+         {
+             free(ret);
+@@ -670,6 +670,13 @@ DWORD WINAPI WNetOpenEnumA( DWORD dwScope, DWORD dwType, DWORD dwUsage,
+ 
+     if (!lphEnum)
+         ret = WN_BAD_POINTER;
++    else if ((!providerTable || providerTable->numProviders == 0) && dwScope == RESOURCE_CONNECTED)
++    {
++        /* Windows always has a network provider, so enumerating connected
++         * resources succeeds and simply reports no entries. */
++        *lphEnum = _createConnectedEnumerator(dwScope, dwType, dwUsage);
++        ret = *lphEnum ? WN_SUCCESS : WN_OUT_OF_MEMORY;
++    }
+     else if (!providerTable || providerTable->numProviders == 0)
+     {
+         *lphEnum = NULL;
+@@ -761,6 +768,13 @@ DWORD WINAPI WNetOpenEnumW( DWORD dwScope, DWORD dwType, DWORD dwUsage,
+ 
+     if (!lphEnum)
+         ret = WN_BAD_POINTER;
++    else if ((!providerTable || providerTable->numProviders == 0) && dwScope == RESOURCE_CONNECTED)
++    {
++        /* Windows always has a network provider, so enumerating connected
++         * resources succeeds and simply reports no entries. */
++        *lphEnum = _createConnectedEnumerator(dwScope, dwType, dwUsage);
++        ret = *lphEnum ? WN_SUCCESS : WN_OUT_OF_MEMORY;
++    }
+     else if (!providerTable || providerTable->numProviders == 0)
+     {
+         *lphEnum = NULL;
+@@ -1281,8 +1295,11 @@ static DWORD _enumerateConnectedW(PWNetEnumerator enumerator, DWORD* user_count,
+         return WN_BAD_VALUE;
+     if (!user_count || !user_buffer || !user_size)
+         return WN_BAD_POINTER;
+-    if (!providerTable)
+-        return WN_NO_NETWORK;
++    if (!providerTable || providerTable->numProviders == 0)
++    {
++        *user_count = 0;
++        return WN_NO_MORE_ENTRIES;
++    }
+ 
+     handles = enumerator->specific.handles;
+     left = *user_size;
+@@ -1616,7 +1633,7 @@ DWORD WINAPI WNetCloseEnum( HANDLE hEnum )
+                 break;
+             case WNET_ENUMERATOR_TYPE_CONNECTED:
+                 handles = enumerator->specific.handles;
+-                for (index = 0; index < providerTable->numProviders; index++)
++                for (index = 0; providerTable && index < providerTable->numProviders; index++)
+                 {
+                     if (providerTable->table[index].dwEnumScopes && handles[index])
+                         providerTable->table[index].closeEnum(handles[index]);

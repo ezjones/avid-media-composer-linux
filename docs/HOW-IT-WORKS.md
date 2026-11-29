@@ -1,0 +1,264 @@
+# How Avid Media Composer was made to run under Wine
+
+This is the full record of every problem between "download the installer" and
+"Media Composer plays and transcodes video with audio", in the order they were
+hit. Each section has the symptom, how it was diagnosed, the cause, and the fix.
+
+Tested with **Media Composer First 2026.8 (26.8.0.58987)**, Avid Link 26.4,
+PACE License Support 5.10.4, on **Fedora 45 (x86_64)** with Fedora's
+**Wine 11.21 (Staging)** and DXVK.
+
+**What was never touched:** the PACE/iLok copy protection. Every fix below is
+either a gap in Wine (fixed in Wine), a broken runtime install (fixed by
+installing Microsoft's real files), a configuration choice, or, in exactly one
+place (section 1), a 3-byte change to an Avid privilege check, which you opt
+into explicitly.
+
+---
+
+## 0. Installation
+
+**What happens:** the installer zip is an InstallShield wrapper (`setup.exe`)
+around a normal Windows Installer package plus prerequisites:
+
+```
+MediaComposer/Installers/MediaComposer/
+  setup.exe, Setup.ini (UTF-16)            InstallShield launcher
+  Avid Media Composer.msi                  the actual program (MSI, files uncompressed beside it)
+  ISSetupPrerequisites/
+    AvidLink/AvidLinkSetup.exe             sign-in / licensing app (InstallShield)
+    PACE License Support 5.10.4/           PACE license service (InstallShield + .iss answer file)
+    Sentinel USB 7.6.9 Driver/             hardware dongle kernel driver (skipped)
+    Microsoft Visual C++ 2008/2013/2015-2022 Redistributables
+```
+
+**Fix:** skip `setup.exe` and install each part directly, so each failure has
+one clear cause:
+
+- `msiexec /i "Avid Media Composer.msi" /qn /l*v <log> NOTADDREMOVE=1`
+  (the command line Avid's `Setup.ini` uses). Exit code 3010 = success, reboot
+  required; Wine reports it as 194 because exit codes are truncated to one byte
+  (3010 mod 256 = 194).
+- PACE: `"License Support Win64.exe" /s /f1"<the bundled .iss>"`. Its service
+  `PaceLicenseDServices` (`LDSvc.exe`) is type `0x10`, an ordinary user-mode
+  service, **not** a kernel driver, so it runs under Wine.
+- Avid Link: `AvidLinkSetup.exe /s /v"/qn"`.
+- Sentinel USB: skipped (kernel driver; only for physical dongles).
+- `wineboot -r` afterwards for the requested reboot.
+
+Note for zsh users: quote `'/l*v'`, otherwise zsh treats it as a glob and
+silently drops the whole command.
+
+Avid Link then starts (it runs in the tray; start it a second time to open its
+window) and **signing in with an Avid account works**.
+
+---
+
+## 1. `CWinAdminCredential: #UM003: 1008`
+
+**Symptom:** first launch shows a dialog
+`Exception: std::exception, what:CWinAdminCredential: #UM003: 1008` and stops.
+
+**Diagnosis:**
+- The string lives in `CoreUtils.dll`. Its imports give the plot away:
+  `AllocateAndInitializeSid`, `CheckTokenMembership`, `OpenThreadToken`,
+  `SetThreadToken`, `DuplicateTokenEx`, `LogonUserA`, `RegOpenKeyExA`.
+- Disassembling the code that formats `#UM003` shows it is the failure branch of
+  `RegOpenKeyExA(HKLM, "Software\Avid Technology\User Mode")`, reading values
+  `usermode0..2`. The `1008` (`ERROR_NO_TOKEN`) is just a stale `GetLastError()`
+  from an earlier `OpenThreadToken`.
+- That key is written at install time by `Utilities\CreateUser\CreateUser.exe`
+  ("Avid user enabler for user mode"): it creates a hidden **local Windows
+  account** with `NetUserAdd`, looks it up with `LsaLookupNames2`, grants rights
+  with `LsaAddAccountRights`, and stores encrypted credentials in that key.
+  Media Composer then signs in as that account at startup (`LogonUserA` plus
+  thread impersonation) to get privileges such as raised base priority.
+- Under Wine, `NetUserAdd` is a stub that returns success without creating
+  anything, `LsaLookupNames2` then fails with `STATUS_NONE_MAPPED`
+  (`c0000073`), and `CreateUser.exe` quietly stops before writing the key.
+  Wine has no local account database, so this cannot be made to work as designed.
+- Launching "as administrator" (ShellExecute verb `runas`) does not help: the
+  constructor is called with a flag that skips the real admin check, so Avid
+  always takes the helper-account path.
+
+**Fix (opt-in, `40-apply-avid-fixes.sh --patch-coreutils`):** make the
+function that checks Administrators membership (RVA `0x159c` in this build)
+return "yes" (`mov al,1; ret`, 3 bytes). The class then sets its status to
+"impersonation not needed", which is the path Avid already has for genuine
+administrators. Nothing related to licensing is touched; activation through
+Avid Link and PACE happens separately and worked before this change.
+
+`scripts/tools/patch_coreutils.py` only patches the known file (checked by
+SHA-256 and original bytes) and keeps `CoreUtils.dll.orig`.
+
+*For another Avid version:* find the function in `CoreUtils.dll` that calls
+`AllocateAndInitializeSid` with sub-authorities 32/544 (`0x20`, `0x220`,
+`BUILTIN\Administrators`) followed by `CheckTokenMembership`; it is the first
+call in the `CWinAdminCredential` constructor.
+
+---
+
+## 2. `EssentialResourceNotAvailableError` (Quit only)
+
+**Symptom:** after section 1, a dialog `EssentialResourceNotAvailableError`
+with a single **Quit** button.
+
+**Diagnosis:** `Avid FatalErrorReports\AVID_VDM_log__00.txt` shows Open I/O
+enumerating three output plugins (HWSDK_Manifold, NDI, SRT), selecting
+`OpenIO_SRT_Family`, which fails with `8000ffff`, then
+`kHWCerr_EssentialResourceNotAvailableError: "Failure to connect to attached hardware."`
+
+**Fix:** move `AVX2_Plug-Ins\OpenIO_SRT.acf` and `OpenIO_NDI.acf` out of the
+plugin folder (both are network video outputs, not needed for local editing).
+Without them Avid uses no external output, as on a normal desktop.
+
+---
+
+## 3. Splash stuck at `Initializing plugin: AMPIPluginDSM.avx`
+
+**Symptom:** the Media Composer First splash appears and never moves past the
+audio engine plugin. Several threads report the loader lock timing out.
+
+**What it was *not*:** it looked like the PACE protection hanging on Wine (it
+unpacks a protection module into `%TEMP%\wwf*.tmp`, raises single-step
+exceptions, opens `\\.\PhysicalDrive0` and `\pipe\lrpc\lsasspirpc`). Attaching
+a debugger makes the process exit, so debuggers are useless here.
+
+**Diagnosis that worked:** `WINEDEBUG=+msgbox` revealed a message box hidden
+*behind* the splash:
+
+```
+AAE.dll could not be loaded. Please contact the software publisher ...
+Error details: Could not find imported function in specified DLL.
+```
+
+`WINEDEBUG=warn+module` then shows the failed lookups right before it:
+
+```
+LdrGetProcedureAddress "PowerWriteFriendlyName" not found in powrprof.dll
+```
+
+The protection wrapper resolves the real imports of `AAE.dll` itself, so the
+normal import table only shows a stub list, but the import names are stored as
+plain strings in the file. Comparing every name in that block against Wine's
+exports gives the complete list of gaps for `AAE.dll`:
+
+| DLL | Missing in Wine 11.21 |
+|---|---|
+| `powrprof.dll` | `PowerDuplicateScheme`, `PowerDeleteScheme`, `PowerWriteFriendlyName`, `PowerWriteDCValueIndex` |
+| `kernel32.dll` | `GetProcessorSystemCycleTime` |
+
+(plus `kernel32!GetEnabledExtendedFeatures`, which the protection module probes for)
+
+**Fix:** add them to Wine (`patches/wine/0001`, `0002`):
+- the four power-plan functions are what Avid uses to create a temporary "high
+  performance" power plan; under Wine they succeed without doing anything
+  (`PowerDuplicateScheme` hands back the source scheme's GUID);
+- `GetProcessorSystemCycleTime` fills one cycle counter per active processor
+  (from the performance counter) with the documented buffer-size semantics;
+- `GetEnabledExtendedFeatures` forwards to `ntdll.RtlGetEnabledExtendedFeatures`.
+
+`kernel32.dll` cannot be replaced from the application folder (Wine always uses
+its own), which is why these fixes live in a private Wine build rather than in
+a DLL next to Avid. A drop-in `powrprof.dll` beside `AvidMediaComposer.exe` does
+work for the power functions (Avid looks in its own folder first) and was the
+first proof that this was the right track.
+
+---
+
+## 4. `AAXHost.dll could not be loaded`
+
+**Symptom:** with section 3 fixed, the same kind of message box for the next
+protected DLL, `AAXHost.dll` (the AAX plugin host).
+
+**Diagnosis:** no failed lookup is logged this time. The last module loaded
+before the box is `MSVCP140.dll`, and the loader trace says **`builtin`**, even
+though winetricks `vcrun2022` was installed and the override says
+`native,builtin`. The file in `system32` turned out to be Wine's own copy:
+Microsoft's installer saw Wine's builtin claiming a newer version and skipped
+it. Three DLLs were affected: `msvcp140`, `msvcp140_2`, `vcruntime140_1`.
+Wine's `msvcp140` lacks C++ library exports that `AAXHost.dll` imports.
+
+**Fix:** extract Microsoft's DLLs from the `vc_redist.x64.exe` that winetricks
+downloaded (`cabextract` the outer exe, then each inner cab; files are named
+`*.dll_amd64`) and copy them into `system32` (`20-create-prefix.sh`).
+
+---
+
+## 5. Splash stuck at `Initializing Avid Media Access Volume Manager`
+
+**Symptom:** past the audio engine, the splash sits at the volume manager. The
+main thread uses ~100% CPU and holds a lock another thread is waiting on.
+
+**Ruled out along the way:** Wine's `Z:` drive (the whole Linux filesystem)
+being scanned; `D:` mapped to a Linux folder; volume device opens of `\\.\C:`
+(given placeholder `c::`/`d::` entries); slow first-launch cache building (a
+10-minute run changed nothing); the audio path (Avid's DirectSound requests
+`IDirectSoundNotify` on the primary buffer, which Windows also refuses, and its
+buffers and Wine's mixer run normally).
+
+**Diagnosis that worked:** `perf record -p <pid>` (sampling from outside, no
+debugger) on the busy thread: 97% of samples in a 70-byte loop of AVX2
+`vmovdqa` stores, i.e. `memset` in Microsoft's `vcruntime140.dll`, called from
+Avid's `AvCoreM2W10.dll`. Disassembling the caller shows a network enumeration:
+
+```
+WNetOpenEnumW(RESOURCE_CONNECTED, 0, 0, NULL, &h)     ; return value ignored
+loop:
+  memset(buf, 0, 0x4000)
+  r = WNetEnumResourceW(h, &count = -1, buf, &size)
+  if r == ERROR_NO_MORE_ITEMS -> done
+  ... otherwise try again
+```
+
+`WINEDEBUG=+mpr` confirmed it, 40 million calls in 90 seconds:
+
+```
+WNetOpenEnumW (00000001, ...) Returning 1222      ; ERROR_NO_NETWORK, no handle
+WNetEnumResourceW (0000000000000000, ...) Returning 487   ; ERROR_INVALID_ADDRESS
+WNetEnumResourceW (0000000000000000, ...) Returning 487
+...
+```
+
+Wine has no network providers configured, so it refuses to even open an
+enumeration. Windows always has at least the "Microsoft Windows Network"
+provider, so there the call succeeds and ends with `ERROR_NO_MORE_ITEMS` (259).
+Avid only leaves the loop on 259.
+
+**Fix (`patches/wine/0003`):** with no providers, `WNetOpenEnumW`/`A` for
+`RESOURCE_CONNECTED` return a valid, empty enumerator, and enumerating it
+returns `WN_NO_MORE_ENTRIES` with a count of 0: the same answer Windows gives on
+a machine with no mapped network drives. `scripts/tools/wnettest.c` is a
+10-line check:
+
+```
+before: WNetOpenEnumW -> 1222 handle 0     WNetEnumResourceW -> 487
+after:  WNetOpenEnumW -> 0    handle ...   WNetEnumResourceW -> 259 count 0
+```
+
+After this Media Composer opens, plays video with audio, and transcodes.
+
+---
+
+## Things that turned out not to matter
+
+- `WINE_HIDE_WINE_VERSION=1`: no effect.
+- Running elevated (`runas` via a VBScript `ShellExecute`): no effect, see section 1.
+- Newer PACE License Support (6.x) or alternative Wine builds: not needed.
+- Missing `LIBEAY32.dll`/`SSLEAY32.dll` for `libavid-cppacs.dll` (Interplay media
+  engine) and `cudnn64_9.dll` for the Python transcription module: logged at
+  startup, not fatal.
+- A false alarm worth knowing: Fedora 45's `wine-pulseaudio` ships only
+  `winepulse.so`, no `winepulse.drv`. That is correct for current Wine, where
+  `mmdevapi` loads the Unix driver directly. Sound works.
+
+## Licensing notes
+
+- This repository contains no Avid software. You need your own installer and
+  Avid account; Media Composer First is activated through Avid Link as normal.
+- Avid only licenses Media Composer in virtual machines with a VM option
+  (included in Enterprise). Wine is not a virtual machine; the program runs
+  directly on your hardware.
+- The splash shows `License Type: None`; Media Composer First still runs. This
+  has not been investigated further.
+- The `CoreUtils.dll` change (section 1) modifies an Avid file. It is opt-in.
