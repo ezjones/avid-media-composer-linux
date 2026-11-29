@@ -90,7 +90,7 @@ has nothing to do with licensing or copy protection.
 It is opt-in (`--patch-coreutils`), only applies to a `CoreUtils.dll` build it
 recognises (checked by SHA-256), and keeps the original as `CoreUtils.dll.orig`.
 The aim is to replace it with a fix in Wine itself, so Avid's files stay
-untouched. Details are in
+untouched; the plan is in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md). Details are in
 [section 1 of HOW-IT-WORKS](docs/HOW-IT-WORKS.md#1-cwinadmincredential-um003-1008).
 
 ## Install
@@ -159,6 +159,7 @@ scripts/tools/                 patch_coreutils.py, wnettest.c (WNet check)
 patches/wine/                  the three Wine patches (apply to Wine 11.21)
 docs/HOW-IT-WORKS.md           every problem: symptom, diagnosis, cause, fix
 docs/DIAGNOSTICS.md            how the problems were found, for the next one
+docs/NEXT-STEPS.md             planned work, starting with removing the CoreUtils.dll workaround
 ```
 
 ## Licences
