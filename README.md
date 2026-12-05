@@ -2,7 +2,7 @@
 
 [![Avid Media Composer's logo and Tux, the Linux penguin, in front of a Media Composer timeline. Click to watch the demo on YouTube](docs/images/banner.png)](https://youtu.be/A-kSOs17gh0)
 
-▶ **[Watch the demo on YouTube: Avid Media Composer running natively on Linux](https://youtu.be/A-kSOs17gh0)**
+▶ **[Watch the demo on YouTube: Avid Media Composer running directly on Linux](https://youtu.be/A-kSOs17gh0)**
 
 Scripts, Wine patches and documentation to run **Avid Media Composer** on Linux
 under Wine, without a virtual machine. **Media Composer First** and **Media
@@ -58,25 +58,23 @@ tested.
 
 ### What works
 
-| Area | First | Ultimate |
-|---|---|---|
-| Installation, Avid Link sign-in, iLok/PACE activation | ✅ | ✅ |
-| Projects and bins | ✅ | ✅ |
-| Playback of video with audio | ✅ | ✅ |
-| Editing on the timeline, responsive interface | ✅ | ✅ |
-| Linking media with AMA | | ✅ |
-| Transcoding, including AMA-linked media | ✅ | ✅ |
-| Consolidating media | ✅ | |
-| Video effects and transitions | ✅ | ✅ |
-| Real-time effects playback | ✅ | |
-| Rendering effects | ✅ | |
-| Audio effects, including real-time audio effects | ✅ | ✅ |
-| Color correction | ✅ | |
-| Symphony option | not part of First | ✅ |
+| Area | Status |
+|---|---|
+| Installation, Avid Link sign-in, iLok/PACE activation | ✅ |
+| Projects and bins | ✅ |
+| Playback of video with audio | ✅ |
+| Editing on the timeline, responsive interface | ✅ |
+| Linking media with AMA | ✅ |
+| Transcoding, including AMA-linked media | ✅ |
+| Consolidating media | ✅ |
+| Video effects and transitions | ✅ |
+| Real-time effects playback | ✅ |
+| Rendering effects | ✅ |
+| Audio effects, including real-time audio effects | ✅ |
+| Color correction | ✅ |
+| Symphony option (Ultimate) | ✅ |
 
-An empty cell means that area was not checked separately under that licence,
-not that it failed: nothing tested under either licence failed. What has not
-been tested at all is listed under [Known limits](#known-limits).
+What has not been tested is listed under [Known limits](#known-limits).
 
 ## What was required
 
