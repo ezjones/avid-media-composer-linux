@@ -9,12 +9,13 @@
 # What it does, in order. Every step is a script in scripts/ that can also be
 # run on its own, and is safe to run again:
 #
-#   00-install-deps.sh      Fedora packages: Wine, DXVK, winetricks, the mingw
-#                           cross compiler and build tools. The only step that
-#                           needs sudo.
-#   10-build-wine.sh        A private copy of Fedora's Wine in ~/.local/opt/wine-avid
-#                           with the patches from patches/wine/ built in. The
-#                           system Wine is not touched.
+#   00-install-deps.sh      Fedora packages: Wine, DXVK, winetricks and the tools
+#                           to unpack installers. Needs sudo.
+#   10-get-wine.sh          A private copy of Fedora's Wine in ~/.local/opt/wine-avid
+#                           with the 7 files patches/wine/ changes swapped in,
+#                           downloaded ready-made for your Wine version (built
+#                           here only if none exist, which also needs sudo).
+#                           The system Wine is not touched.
 #   20-create-prefix.sh     The Wine prefix (the "Windows installation" Avid
 #                           lives in): Windows 11 mode, fonts, Microsoft's C++
 #                           runtimes, drive D: for media.
@@ -40,6 +41,7 @@
 #
 # Settings: WINE_AVID_ROOT, AVID_PREFIX, AVID_MEDIA_DIR, AVID_WORK_DIR can be
 # set in the environment to change where things go (defaults in scripts/lib.sh).
+# AVID_BUILD_WINE=1 builds the Wine files from source instead of downloading them.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/scripts/lib.sh"
@@ -49,7 +51,7 @@ zip=${1:-}
 mkdir -p "$AVID_WORK_DIR"
 
 "$here/scripts/00-install-deps.sh"
-"$here/scripts/10-build-wine.sh"
+"$here/scripts/10-get-wine.sh"
 "$here/scripts/20-create-prefix.sh"
 "$here/scripts/30-install-avid.sh" "$zip"
 "$here/scripts/40-apply-avid-fixes.sh"

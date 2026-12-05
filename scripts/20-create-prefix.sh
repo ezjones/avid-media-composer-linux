@@ -12,7 +12,7 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 need winetricks cabextract
-[ -x "$WINE_BIN" ] || die "private Wine missing, run scripts/10-build-wine.sh"
+[ -x "$WINE_BIN" ] || die "private Wine missing, run scripts/10-get-wine.sh"
 
 if [ -d "$AVID_PREFIX/drive_c" ]; then
   warn "prefix exists: $AVID_PREFIX (leaving it; delete it to start over)"
