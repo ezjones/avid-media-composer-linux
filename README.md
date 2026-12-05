@@ -1,6 +1,8 @@
 # Avid Media Composer on Linux (Wine)
 
-![Avid Media Composer's logo and Tux, the Linux penguin, in front of a Media Composer timeline](docs/images/banner.png)
+[![Avid Media Composer's logo and Tux, the Linux penguin, in front of a Media Composer timeline. Click to watch the demo on YouTube](docs/images/banner.png)](https://youtu.be/A-kSOs17gh0)
+
+▶ **[Watch the demo on YouTube: Avid Media Composer running natively on Linux](https://youtu.be/A-kSOs17gh0)**
 
 Scripts, Wine patches and documentation to run **Avid Media Composer** on Linux
 under Wine, without a virtual machine. **Media Composer First** and **Media
