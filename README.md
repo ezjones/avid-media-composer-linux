@@ -218,7 +218,9 @@ docs/images/                   pictures for this README
 
 ## Licences
 
-The Wine patches are derived from Wine and fall under Wine's licence (LGPL 2.1
-or later). The remaining scripts and documentation have no licence chosen yet.
+The scripts and documentation are under the [MIT licence](LICENSE). The Wine
+patches in `patches/wine/` are derived from Wine and stay under Wine's licence
+(LGPL 2.1 or later), as do the Wine files built from them and published under
+Releases.
 Avid, Media Composer, Avid Link, PACE and iLok are trademarks of their owners;
 this project is not affiliated with them.
