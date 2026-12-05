@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Step 1: build a private copy of Fedora's Wine with three fixes Avid needs.
+# Step 1: build a private copy of Fedora's Wine with the fixes Avid needs.
 #
 #  - downloads Fedora's own Wine source package for the *installed* version
 #    (upstream tarball + Fedora's CJK patch + the full Wine Staging set)
-#  - applies patches/wine/*.patch (kernel32, powrprof, mpr)
-#  - builds only the three changed DLLs with mingw
-#  - copies Fedora's Wine install to $WINE_AVID_ROOT and swaps the three DLLs in
+#  - applies patches/wine/*.patch (kernel32, powrprof, mpr, winmm, winex11)
+#  - builds only the changed files: four DLLs with mingw, and the X11 driver (winex11.so)
+#  - copies Fedora's Wine install to $WINE_AVID_ROOT and swaps the changed files in
 #
 # The system Wine is never modified. Fedora updates will not touch the copy,
 # which is intended: rerun this script after a Wine update if you want it.
@@ -49,21 +49,29 @@ if [ ! -f "$tree/.avid-prepared" ]; then
   touch "$tree/.avid-prepared"
 fi
 
-# 4. Minimal 64-bit configure; we only need the PE side of three DLLs.
+# 4. Minimal 64-bit configure: the PE side of four DLLs, plus the X11 driver. X, OpenGL and
+#    Vulkan stay enabled so that the rebuilt driver has the same features as Fedora's.
 mkdir -p "$bld"
 if [ ! -f "$bld/Makefile" ]; then
   say "configuring (64-bit, minimal)"
   (cd "$bld" && "$tree/configure" --enable-win64 --enable-archs=x86_64 --disable-tests \
-     --without-x --without-freetype --without-wayland --without-gstreamer --without-vulkan \
-     --without-opengl --without-pulse --without-alsa --without-cups --without-sane \
+     --with-x --with-opengl --with-vulkan --without-freetype --without-wayland --without-gstreamer \
+     --without-pulse --without-alsa --without-cups --without-sane \
      --without-gphoto --without-v4l2 --without-pcap --without-usb --without-krb5 \
      --without-gssapi --without-netapi --without-dbus --without-oss --without-capi \
      --without-sdl --without-udev --without-unwind --without-ffmpeg > "$AVID_WORK_DIR/configure.log" 2>&1) \
     || die "configure failed, see $AVID_WORK_DIR/configure.log"
 fi
-DLLS=(dlls/kernel32/x86_64-windows/kernel32.dll dlls/powrprof/x86_64-windows/powrprof.dll dlls/mpr/x86_64-windows/mpr.dll)
-say "building ${#DLLS[@]} DLLs"
-(cd "$bld" && make -j"$(nproc)" "${DLLS[@]}" > "$AVID_WORK_DIR/make.log" 2>&1) \
+# A missing header would silently drop a feature (keyboard layouts, cursors, gamma, ...) from the driver.
+for lib in X11 XEXT XCOMPOSITE XCURSOR XFIXES XI XINERAMA XKBREGISTRY XRANDR XRENDER XXF86VM GL VULKAN; do
+  grep -q "^#define SONAME_LIB$lib " "$bld/include/config.h" \
+    || die "configure did not find lib$lib development files (run scripts/00-install-deps.sh, then delete $bld)"
+done
+DLLS=(dlls/kernel32/x86_64-windows/kernel32.dll dlls/powrprof/x86_64-windows/powrprof.dll
+      dlls/mpr/x86_64-windows/mpr.dll dlls/winmm/x86_64-windows/winmm.dll)
+UNIXLIBS=(dlls/winex11.drv/winex11.so)
+say "building ${#DLLS[@]} DLLs and the X11 driver"
+(cd "$bld" && make -j"$(nproc)" "${DLLS[@]}" "${UNIXLIBS[@]}" > "$AVID_WORK_DIR/make.log" 2>&1) \
   || die "build failed, see $AVID_WORK_DIR/make.log"
 
 # 5. Private Wine: a copy of Fedora's layout (Wine finds its files relative to itself).
@@ -80,5 +88,10 @@ for d in "${DLLS[@]}"; do
   cp "$WINE_PE_DIR/$n" "$WINE_PE_DIR/$n.fedora"
   cp "$bld/$d" "$WINE_PE_DIR/$n"
 done
+for d in "${UNIXLIBS[@]}"; do
+  n=$(basename "$d")
+  cp "$WINE_UNIX_DIR/$n" "$WINE_UNIX_DIR/$n.fedora"
+  cp "$bld/$d" "$WINE_UNIX_DIR/$n"
+done
 "$WINE_BIN" --version >/dev/null || die "private Wine does not start"
-ok "private Wine ready: $("$WINE_BIN" --version) with patched kernel32, powrprof, mpr"
+ok "private Wine ready: $("$WINE_BIN" --version) with patched kernel32, powrprof, mpr, winmm, winex11"

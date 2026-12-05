@@ -64,7 +64,8 @@ installer from avid.com and an Avid account.
 
 ## What it takes
 
-Five problems stand between the installer and a working Media Composer. Each is
+Five problems stand between the installer and a working Media Composer, and a
+sixth made the running program lag. Each is
 explained in detail in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
 | # | Symptom | Cause | Fix |
@@ -74,6 +75,7 @@ explained in detail in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 | 3 | stuck at `AMPIPluginDSM.avx` (hidden "AAE.dll could not be loaded") | Wine lacks 5 Windows functions | Wine patches: `kernel32`, `powrprof` |
 | 4 | "AAXHost.dll could not be loaded" | `vcrun2022` leaves Wine's own C++ runtime in place | install Microsoft's runtime DLLs directly |
 | 5 | stuck at "Volume Manager", 100% CPU | Wine refuses to enumerate network drives at all, so Avid retries forever | Wine patch: `mpr` |
+| 6 | clicks and keys show on screen about 2 seconds late, or only after the next keypress | Wine's X11 driver copies each Direct3D frame to the window before the graphics driver has delivered it, so the screen stays one frame behind | Wine patch: `winex11` (plus `winmm`, a timer-thread fix found on the way) |
 
 The PACE/iLok copy protection is never modified. Activation goes through Avid
 Link as on Windows.
@@ -156,7 +158,7 @@ Paths can be changed with `WINE_AVID_ROOT`, `AVID_PREFIX`, `AVID_MEDIA_DIR` and
 install.sh                     runs all steps
 scripts/                       the steps; lib.sh holds shared settings
 scripts/tools/                 patch_coreutils.py, wnettest.c (WNet check)
-patches/wine/                  the three Wine patches (apply to Wine 11.21)
+patches/wine/                  the five Wine patches (apply to Wine 11.21)
 docs/HOW-IT-WORKS.md           every problem: symptom, diagnosis, cause, fix
 docs/DIAGNOSTICS.md            how the problems were found, for the next one
 docs/NEXT-STEPS.md             planned work, starting with removing the CoreUtils.dll workaround

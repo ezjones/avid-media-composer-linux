@@ -240,6 +240,58 @@ After this Media Composer opens, plays video with audio, and transcodes.
 
 ---
 
+## 6. The interface reacts about 2 seconds late
+
+**Symptom:** Media Composer runs, but a click on a timeline clip or a button
+shows about 2 seconds later, and some buttons seem to need two clicks. Track
+keys look mixed up: press 9 then 0 quickly and A1 changes when 0 is pressed,
+A2 a few seconds after that. Each new keypress makes the *previous* change
+appear at once; moving the mouse does not.
+
+**Ruled out along the way:** input delivery (keys and clicks reach Avid within
+about 1 ms, in the right window, with correct modifier and button state); CPU
+load and power profile; DXVK's vsync and frame queue (`dxgi.syncInterval = 0`,
+`dxgi.maxFrameLatency = 1` changed nothing); a wait with a 2-second timeout
+(the main thread is idle during the delay). Wine's Wayland driver and Wine's
+own Direct3D (wined3d) could not be used for comparison: Avid crashes with both.
+
+**Cause:** the screen is one frame behind. Avid's interface is Qt 6 drawing
+with Direct3D 11, which DXVK turns into Vulkan swapchains. Those windows are
+child windows, or toplevels with child windows, and for these Wine's X11
+driver renders into a hidden X window and copies the result into the visible
+toplevel window right after `vkQueuePresentKHR` returns
+(`X11DRV_client_surface_present` in `dlls/winex11.drv/init.c`, called from
+`win32u_vkQueuePresentKHR`). Mesa's X11 swapchain presents from its own thread
+on its own X connection, so when `vkQueuePresentKHR` returns the frame has
+usually not reached the hidden window yet, and the copy picks up the previous
+frame. A program that redraws all the time hides this (it is only ever one
+frame late). Avid redraws on demand, so the new frame stays invisible until
+something else causes a redraw: the next keypress, or a periodic repaint a
+second or two later.
+
+A trace (`WINEDEBUG=+x11drv`) shows the order directly: the copy, and 1 to 2 ms
+later the damage event for the frame arriving.
+
+**Fix:** `patches/wine/0005-...patch`. The driver creates an XDamage object for
+each hidden client window, on the X connection of the thread that owns the
+toplevel window. When a frame really arrives, the X server sends a damage
+event, and the handler copies the window again. The immediate copy is kept.
+`libXdamage.so.1` is loaded at run time; without it the driver behaves as
+before. `WINE_X11_NO_PRESENT_DAMAGE=1` turns the fix off for comparison.
+
+This is the only fix on the Unix side of Wine: `10-build-wine.sh` rebuilds
+`winex11.so` and therefore configures the build with X, OpenGL and Vulkan, so
+the rebuilt driver has the same features as Fedora's.
+
+**Found on the way, `patches/wine/0004-...patch`:** Qt starts and stops a
+multimedia timer constantly. Wine's `winmm` ends its timer thread whenever no
+timer is left, so each restart created a new thread (about 70 per second, each
+with DLL attach and detach notifications for every loaded module). The patch
+lets the thread wait 5 seconds for a new timer before it exits. It did not
+cause the lag, but removes the churn.
+
+---
+
 ## Things that turned out not to matter
 
 - `WINE_HIDE_WINE_VERSION=1`: no effect.

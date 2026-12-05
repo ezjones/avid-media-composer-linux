@@ -10,6 +10,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WINE_BIN="$WINE_AVID_ROOT/bin/wine"
 WINESERVER_BIN="$WINE_AVID_ROOT/bin/wineserver"
 WINE_PE_DIR="$WINE_AVID_ROOT/lib64/wine-wow64/wine/x86_64-windows"
+WINE_UNIX_DIR="$WINE_AVID_ROOT/lib64/wine-wow64/wine/x86_64-unix"
 MC_DIR_WIN='C:\Program Files\Avid\Avid Media Composer'
 MC_DIR="$AVID_PREFIX/drive_c/Program Files/Avid/Avid Media Composer"
 AME_DIR_WIN='C:\Program Files\Avid\Editor Transcode\Avid Interplay AME'

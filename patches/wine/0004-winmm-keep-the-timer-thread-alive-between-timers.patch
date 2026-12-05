@@ -1,0 +1,21 @@
+--- a/dlls/winmm/time.c
++++ b/dlls/winmm/time.c
+@@ -188,7 +188,17 @@
+         sleep_time = TIME_MMSysTimeCallback();
+ 
+         if (sleep_time < 0)
+-            break;
++        {
++            /* No timers left. Apps (e.g. Qt precise timers) often kill and
++             * re-create a timer right away; exiting here makes every restart
++             * spawn a new thread, with DLL attach/detach under the loader
++             * lock. Linger for a while before exiting, like Windows keeps
++             * its timer thread around. */
++            ret = SleepConditionVariableCS(&TIME_cv, &WINMM_cs, 5000);
++            if (!ret && GetLastError() == ERROR_TIMEOUT && TIME_MMSysTimeCallback() < 0)
++                break;
++            continue;
++        }
+         if (sleep_time == 0)
+             continue;
+ 

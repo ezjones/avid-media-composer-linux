@@ -12,6 +12,11 @@ PKGS=(
   mingw64-gcc                         # cross compiler for Wine's Windows-side DLLs
   gcc make flex bison perl pkgconf    # host tools Wine's build needs
   python3 rpm cpio                    # rpm2cpio + cpio unpack the source package
+  # headers for Wine's X11 driver (winex11.so), so the rebuilt driver has every feature of Fedora's
+  libX11-devel libXext-devel libXcomposite-devel libXcursor-devel libXi-devel libXrandr-devel
+  libXrender-devel libXinerama-devel libXfixes-devel libXxf86vm-devel libxkbcommon-devel
+  libglvnd-devel vulkan-loader-devel
+  libXdamage                          # runtime: the patched driver tracks frame arrival with XDamage
 )
 
 say "installing: ${PKGS[*]}"

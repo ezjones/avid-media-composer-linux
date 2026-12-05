@@ -1,0 +1,176 @@
+--- a/dlls/winex11.drv/init.c
++++ b/dlls/winex11.drv/init.c
+@@ -27,6 +27,8 @@
+ #include <stdarg.h>
+ #include <string.h>
+ #include <assert.h>
++#include <stdlib.h>
++#include <dlfcn.h>
+ 
+ #include "windef.h"
+ #include "winbase.h"
+@@ -258,6 +260,121 @@
+     return 0;
+ }
+ 
++/* Offscreen client windows are copied to their toplevel window when the application presents.
++ * The host presentation is asynchronous though (Mesa presents from its own thread, on its own
++ * connection), so a copy done right after the present call often still gets the previous frame,
++ * and an application that only draws on demand stays one frame behind. Track the damage of the
++ * offscreen windows to copy them again when the new frame has actually reached them. */
++
++typedef struct
++{
++    int type;
++    unsigned long serial;
++    Bool send_event;
++    Display *display;
++    Drawable drawable;
++    XID damage;
++    int level;
++    Bool more;
++    Time timestamp;
++    XRectangle area;
++    XRectangle geometry;
++} x11drv_XDamageNotifyEvent;
++
++#define X11DRV_XDamageNotify 0
++#define X11DRV_XDamageReportNonEmpty 3
++
++static Bool (*pXDamageQueryExtension)( Display *, int *, int * );
++static XID (*pXDamageCreate)( Display *, Drawable, int );
++static void (*pXDamageSubtract)( Display *, XID, XID, XID );
++
++static pthread_mutex_t client_surfaces_mutex = PTHREAD_MUTEX_INITIALIZER;
++static struct list client_surfaces = LIST_INIT( client_surfaces );
++static pthread_once_t xdamage_once = PTHREAD_ONCE_INIT;
++static BOOL use_xdamage;
++
++static BOOL X11DRV_DamageNotify( HWND hwnd, XEvent *xev )
++{
++    x11drv_XDamageNotifyEvent *event = (x11drv_XDamageNotifyEvent *)xev;
++    struct x11drv_client_surface *surface, *found = NULL;
++
++    pthread_mutex_lock( &client_surfaces_mutex );
++    LIST_FOR_EACH_ENTRY( surface, &client_surfaces, struct x11drv_client_surface, entry )
++    {
++        LONG ref;
++
++        if (surface->window != event->drawable || surface->damage != event->damage) continue;
++        /* the surface may be waiting for the mutex to be destroyed, only use it if it's still referenced */
++        for (ref = surface->client.ref; ref > 0;)
++        {
++            LONG prev = InterlockedCompareExchange( &surface->client.ref, ref + 1, ref );
++            if (prev == ref) { found = surface; break; }
++            ref = prev;
++        }
++        break;
++    }
++    pthread_mutex_unlock( &client_surfaces_mutex );
++
++    if (!found) return FALSE; /* stale damage object, leave it reported so that it stays quiet */
++
++    TRACE( "%s window %lx damaged, presenting again\n", debugstr_client_surface( &found->client ), found->window );
++
++    /* clear the damage first, so that a frame arriving during the copy is reported again */
++    pXDamageSubtract( event->display, event->damage, None, None );
++    if (found->client.offscreen) client_surface_present( &found->client );
++    client_surface_release( &found->client );
++    return TRUE;
++}
++
++static void init_xdamage(void)
++{
++    int event_base, error_base;
++    void *handle;
++
++    if (getenv( "WINE_X11_NO_PRESENT_DAMAGE" )) return;
++    if (!(handle = dlopen( "libXdamage.so.1", RTLD_NOW )))
++    {
++        WARN( "Unable to open libXdamage.so.1, offscreen client windows may be presented late\n" );
++        return;
++    }
++
++#define LOAD_FUNCPTR(f) if (!(p##f = dlsym( handle, #f ))) goto failed
++    LOAD_FUNCPTR( XDamageQueryExtension );
++    LOAD_FUNCPTR( XDamageCreate );
++    LOAD_FUNCPTR( XDamageSubtract );
++#undef LOAD_FUNCPTR
++
++    if (!pXDamageQueryExtension( gdi_display, &event_base, &error_base )) goto failed;
++    X11DRV_register_event_handler( event_base + X11DRV_XDamageNotify, X11DRV_DamageNotify, "XDamageNotify" );
++    TRACE( "XDamage is up and running, event_base %d\n", event_base );
++    use_xdamage = TRUE;
++    return;
++
++failed:
++    WARN( "XDamage is not available, offscreen client windows may be presented late\n" );
++    dlclose( handle );
++}
++
++/* make sure the damage of an offscreen client window is reported to the thread of its toplevel window */
++static void client_surface_track_damage( struct x11drv_client_surface *surface, HWND toplevel )
++{
++    struct x11drv_win_data *data;
++
++    if (surface->damage && surface->damage_toplevel == toplevel) return;
++    pthread_once( &xdamage_once, init_xdamage );
++    if (!use_xdamage) return;
++
++    XSync( gdi_display, False ); /* make sure the client window is known from the other connections */
++    if (!(data = get_win_data( toplevel ))) return;
++    /* a previous damage object is never cleared again, and goes away with the client window */
++    surface->damage = pXDamageCreate( data->display, surface->window, X11DRV_XDamageReportNonEmpty );
++    surface->damage_toplevel = toplevel;
++    XFlush( data->display );
++    TRACE( "%s tracking window %lx damage %lx on toplevel %p display %p\n", debugstr_client_surface( &surface->client ),
++           surface->window, surface->damage, toplevel, data->display );
++    release_win_data( data );
++}
++
+ static void x11drv_client_surface_destroy( struct client_surface *client )
+ {
+     struct x11drv_client_surface *surface = impl_from_client_surface( client );
+@@ -265,6 +382,10 @@
+ 
+     TRACE( "%s\n", debugstr_client_surface( client ) );
+ 
++    pthread_mutex_lock( &client_surfaces_mutex );
++    if (surface->entry.next) list_remove( &surface->entry );
++    pthread_mutex_unlock( &client_surfaces_mutex );
++
+     if (surface->colormap != default_colormap) XFreeColormap( gdi_display, surface->colormap );
+     if (surface->window) destroy_client_window( hwnd, surface->window );
+     if (surface->hdc_dst) NtGdiDeleteObjectApp( surface->hdc_dst );
+@@ -388,6 +509,7 @@
+ 
+     if (!hdc) return;
+     window = X11DRV_get_whole_window( toplevel );
++    client_surface_track_damage( surface, toplevel );
+ 
+     /* if window is exclusive fullscreen, ignore the window region clipping rules */
+     if (hwnd == toplevel && NtUserGetPresentRect( toplevel, &rect, -1 /* raw dpi */ )) region = 0;
+@@ -446,6 +568,10 @@
+     rect = raw ? surface->client.monitor_rect : surface->client.virtual_rect;
+     if (!(surface->window = create_client_window( hwnd, rect, &visual, colormap ))) goto failed;
+ 
++    pthread_mutex_lock( &client_surfaces_mutex );
++    list_add_tail( &client_surfaces, &surface->entry );
++    pthread_mutex_unlock( &client_surfaces_mutex );
++
+     TRACE( "Created %s for client window %lx\n", debugstr_client_surface( &surface->client ), surface->window );
+     return &surface->client;
+ 
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -374,6 +374,10 @@
+ 
+     HDC hdc_src;
+     HDC hdc_dst;
++
++    struct list entry;       /* entry in the client_surfaces list */
++    XID damage;              /* damage object tracking the offscreen client window */
++    HWND damage_toplevel;    /* toplevel whose thread receives the damage events */
+ };
+ 
+ extern struct x11drv_client_surface *impl_from_client_surface( struct client_surface *client );

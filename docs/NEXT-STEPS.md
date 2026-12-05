@@ -75,7 +75,7 @@ added to the list of rebuilt DLLs).
 
 ## 2. Other ideas
 
-- Send the three Wine fixes (kernel32, powrprof, mpr) to WineHQ, so future
+- Send the Wine fixes (kernel32, powrprof, mpr, winmm, winex11) to WineHQ, so future
   Wine versions run Media Composer without a private build.
 - Test Media Composer and Media Composer Ultimate with a paid licence.
 - Test the untested areas listed in the README (export formats, Titler+, AMA,
