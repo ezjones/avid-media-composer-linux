@@ -40,7 +40,7 @@ Wine 11.21 (Staging), DXVK, and **Media Composer 2026.8** (26.8.0.58987).
 | Edition | Licence | Result |
 |---|---|---|
 | Media Composer First | free, activated through Avid Link | ✅ works |
-| Media Composer Ultimate | paid, activated through Avid Link | ✅ works |
+| Media Composer Ultimate, with the Symphony option | paid, activated through Avid Link | ✅ works |
 
 Both editions are the same installed program; the licence activated in Avid
 Link decides which one starts. Standard Media Composer (the edition between the
@@ -49,22 +49,25 @@ tested.
 
 ### What works
 
-| Area | Status |
-|---|---|
-| Installation, Avid Link sign-in, iLok/PACE activation | ✅ works |
-| Projects and bins | ✅ works |
-| Playback of video with audio | ✅ works |
-| Editing on the timeline, responsive interface | ✅ works |
-| Transcoding | ✅ works |
-| Consolidating media | ✅ works |
-| Video effects | ✅ works |
-| Real-time effects playback | ✅ works |
-| Rendering effects | ✅ works |
-| Audio effects | ✅ works |
-| Color correction | ✅ works |
+| Area | First | Ultimate |
+|---|---|---|
+| Installation, Avid Link sign-in, iLok/PACE activation | ✅ | ✅ |
+| Projects and bins | ✅ | ✅ |
+| Playback of video with audio | ✅ | ✅ |
+| Editing on the timeline, responsive interface | ✅ | ✅ |
+| Linking media with AMA | | ✅ |
+| Transcoding, including AMA-linked media | ✅ | ✅ |
+| Consolidating media | ✅ | |
+| Video effects and transitions | ✅ | ✅ |
+| Real-time effects playback | ✅ | |
+| Rendering effects | ✅ | |
+| Audio effects, including real-time audio effects | ✅ | ✅ |
+| Color correction | ✅ | |
+| Symphony option | not part of First | ✅ |
 
-This list was checked in detail with Media Composer First. What has not been
-tested is listed under [Known limits](#known-limits).
+An empty cell means that area was not checked separately under that licence,
+not that it failed: nothing tested under either licence failed. What has not
+been tested at all is listed under [Known limits](#known-limits).
 
 ## What was required
 
