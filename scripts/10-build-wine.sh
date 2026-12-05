@@ -3,8 +3,8 @@
 #
 #  - downloads Fedora's own Wine source package for the *installed* version
 #    (upstream tarball + Fedora's CJK patch + the full Wine Staging set)
-#  - applies patches/wine/*.patch (kernel32, powrprof, mpr, winmm, winex11)
-#  - builds only the changed files: four DLLs with mingw, and the X11 driver (winex11.so)
+#  - applies patches/wine/*.patch (kernel32, powrprof, mpr, winmm, winex11, netapi32, advapi32)
+#  - builds only the changed files: six DLLs with mingw, and the X11 driver (winex11.so)
 #  - copies Fedora's Wine install to $WINE_AVID_ROOT and swaps the changed files in
 #
 # The system Wine is never modified. Fedora updates will not touch the copy,
@@ -49,7 +49,7 @@ if [ ! -f "$tree/.avid-prepared" ]; then
   touch "$tree/.avid-prepared"
 fi
 
-# 4. Minimal 64-bit configure: the PE side of four DLLs, plus the X11 driver. X, OpenGL and
+# 4. Minimal 64-bit configure: the PE side of six DLLs, plus the X11 driver. X, OpenGL and
 #    Vulkan stay enabled so that the rebuilt driver has the same features as Fedora's.
 mkdir -p "$bld"
 if [ ! -f "$bld/Makefile" ]; then
@@ -68,7 +68,8 @@ for lib in X11 XEXT XCOMPOSITE XCURSOR XFIXES XI XINERAMA XKBREGISTRY XRANDR XRE
     || die "configure did not find lib$lib development files (run scripts/00-install-deps.sh, then delete $bld)"
 done
 DLLS=(dlls/kernel32/x86_64-windows/kernel32.dll dlls/powrprof/x86_64-windows/powrprof.dll
-      dlls/mpr/x86_64-windows/mpr.dll dlls/winmm/x86_64-windows/winmm.dll)
+      dlls/mpr/x86_64-windows/mpr.dll dlls/winmm/x86_64-windows/winmm.dll
+      dlls/netapi32/x86_64-windows/netapi32.dll dlls/advapi32/x86_64-windows/advapi32.dll)
 UNIXLIBS=(dlls/winex11.drv/winex11.so)
 say "building ${#DLLS[@]} DLLs and the X11 driver"
 (cd "$bld" && make -j"$(nproc)" "${DLLS[@]}" "${UNIXLIBS[@]}" > "$AVID_WORK_DIR/make.log" 2>&1) \
@@ -94,4 +95,4 @@ for d in "${UNIXLIBS[@]}"; do
   cp "$bld/$d" "$WINE_UNIX_DIR/$n"
 done
 "$WINE_BIN" --version >/dev/null || die "private Wine does not start"
-ok "private Wine ready: $("$WINE_BIN" --version) with patched kernel32, powrprof, mpr, winmm, winex11"
+ok "private Wine ready: $("$WINE_BIN" --version) with patched kernel32, powrprof, mpr, winmm, netapi32, advapi32, winex11"

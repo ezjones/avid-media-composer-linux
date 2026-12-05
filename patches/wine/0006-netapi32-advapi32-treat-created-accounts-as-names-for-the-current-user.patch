@@ -1,0 +1,239 @@
+--- a/dlls/advapi32/advapi.c
++++ b/dlls/advapi32/advapi.c
+@@ -477,6 +477,27 @@
+         return !status;
+     }
+ 
++    if (lpszUsername)
++    {
++        WCHAR current[UNLEN + 1];
++        DWORD len = ARRAY_SIZE(current);
++        HANDLE token;
++        BOOL ret;
++
++        /* the current user, or another name for it: log on as ourselves, the password is not checked */
++        if ((GetUserNameW( current, &len ) && !lstrcmpiW( lpszUsername, current )) ||
++            is_local_user_alias( lpszUsername, lstrlenW( lpszUsername ) ))
++        {
++            TRACE( "%s %s %p 0x%08lx 0x%08lx %p, returning a copy of the process token\n", debugstr_w( lpszUsername ),
++                   debugstr_w( lpszDomain ), lpszPassword, dwLogonType, dwLogonProvider, phToken );
++
++            if (!OpenProcessToken( GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY, &token )) return FALSE;
++            ret = DuplicateTokenEx( token, TOKEN_ALL_ACCESS, NULL, SecurityImpersonation, TokenPrimary, phToken );
++            CloseHandle( token );
++            return ret;
++        }
++    }
++
+     FIXME("%s %s %p 0x%08lx 0x%08lx %p - stub\n", debugstr_w( lpszUsername ),
+           debugstr_w( lpszDomain ), lpszPassword, dwLogonType, dwLogonProvider, phToken);
+ 
+--- a/dlls/advapi32/advapi32_misc.h
++++ b/dlls/advapi32/advapi32_misc.h
+@@ -30,6 +30,7 @@
+ 
+ BOOL lookup_local_wellknown_name(const LSA_UNICODE_STRING*, PSID, LPDWORD, LPWSTR, LPDWORD, PSID_NAME_USE, BOOL*);
+ BOOL lookup_local_user_name(const LSA_UNICODE_STRING*, PSID, LPDWORD, LPWSTR, LPDWORD, PSID_NAME_USE, BOOL*);
++BOOL is_local_user_alias(const WCHAR *name, DWORD len);
+ const WCHAR *get_wellknown_privilege_name(const LUID *);
+ 
+ /* memory allocation functions */
+--- a/dlls/advapi32/security.c
++++ b/dlls/advapi32/security.c
+@@ -1331,6 +1331,25 @@
+     return ret;
+ }
+ 
++/* Wine has a single user, the current Unix user. Accounts created with NetUserAdd are
++ * recorded by netapi32 under this key, and are treated as other names for that user. */
++BOOL is_local_user_alias( const WCHAR *name, DWORD len )
++{
++    WCHAR buffer[UNLEN + 1];
++    BOOL ret;
++    HKEY key;
++
++    if (!name || !len || len > UNLEN) return FALSE;
++    memcpy( buffer, name, len * sizeof(WCHAR) );
++    buffer[len] = 0;
++
++    if (RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Wine\\LocalUsers", 0,
++                       KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key )) return FALSE;
++    ret = !RegQueryValueExW( key, buffer, NULL, NULL, NULL, NULL );
++    RegCloseKey( key );
++    return ret;
++}
++
+ BOOL lookup_local_user_name( const LSA_UNICODE_STRING *account_and_domain,
+                              PSID Sid, LPDWORD cbSid,
+                              LPWSTR ReferencedDomainName,
+@@ -1362,8 +1381,9 @@
+         nameLen = UNLEN + 1;
+     }
+ 
+-    if (GetUserNameW( userName, &nameLen ) &&
+-        account.Length / sizeof(WCHAR) == nameLen - 1 && !wcsnicmp( account.Buffer, userName, nameLen - 1 ))
++    if ((GetUserNameW( userName, &nameLen ) &&
++         account.Length / sizeof(WCHAR) == nameLen - 1 && !wcsnicmp( account.Buffer, userName, nameLen - 1 )) ||
++        is_local_user_alias( account.Buffer, account.Length / sizeof(WCHAR) ))
+     {
+             ret = lookup_user_account_name( Sid, cbSid, ReferencedDomainName, cchReferencedDomainName, peUse );
+             *handled = TRUE;
+--- a/dlls/netapi32/netapi32.c
++++ b/dlls/netapi32/netapi32.c
+@@ -26,6 +26,7 @@
+ #include "ntstatus.h"
+ #include "windef.h"
+ #include "winbase.h"
++#include "winreg.h"
+ #include "winternl.h"
+ #include "winsock2.h"
+ #include "ws2ipdef.h"
+@@ -1088,6 +1089,48 @@
+     return NULL;
+ }
+ 
++/* Wine has a single user. The names of the accounts created with NetUserAdd are recorded
++ * here, so that every process (and advapi32) can treat them as other names for that user. */
++static const WCHAR local_users_key[] = L"Software\\Wine\\LocalUsers";
++
++static BOOL NETAPI_IsRegisteredUser(LPCWSTR username)
++{
++    BOOL ret;
++    HKEY key;
++
++    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, local_users_key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key))
++        return FALSE;
++    ret = !RegQueryValueExW(key, username, NULL, NULL, NULL, NULL);
++    RegCloseKey(key);
++    return ret;
++}
++
++static void NETAPI_RegisterUser(LPCWSTR username, DWORD flags)
++{
++    HKEY key;
++
++    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, local_users_key, 0, NULL, 0, KEY_SET_VALUE | KEY_WOW64_64KEY,
++                        NULL, &key, NULL))
++    {
++        WARN("Failed to record user %s.\n", debugstr_w(username));
++        return;
++    }
++    RegSetValueExW(key, username, 0, REG_DWORD, (const BYTE *)&flags, sizeof(flags));
++    RegCloseKey(key);
++}
++
++static BOOL NETAPI_UnregisterUser(LPCWSTR username)
++{
++    BOOL ret;
++    HKEY key;
++
++    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, local_users_key, 0, KEY_SET_VALUE | KEY_WOW64_64KEY, &key))
++        return FALSE;
++    ret = !RegDeleteValueW(key, username);
++    RegCloseKey(key);
++    return ret;
++}
++
+ static BOOL NETAPI_IsCurrentUser(LPCWSTR username)
+ {
+     LPWSTR curr_user = NULL;
+@@ -1156,6 +1199,13 @@
+             break;
+         }
+ 
++        if(NETAPI_FindUser(ui->usri1_name) || NETAPI_IsRegisteredUser(ui->usri1_name) ||
++           NETAPI_IsCurrentUser(ui->usri1_name))
++        {
++            status = NERR_UserExists;
++            break;
++        }
++
+         /*FIXME: do other checks for a valid username */
+         lstrcpyW(su->user_name, ui->usri1_name);
+ 
+@@ -1177,6 +1227,7 @@
+         su->user_logon_script_path = NULL;
+ 
+         list_add_head(&user_list, &su->entry);
++        NETAPI_RegisterUser(su->user_name, su->user_flags);
+         return NERR_Success;
+     }
+     default:
+@@ -1204,8 +1255,13 @@
+         return status;
+ 
+     if ((user = NETAPI_FindUser(username)) == NULL)
++    {
++        /* created by another process */
++        if (username && NETAPI_UnregisterUser(username)) return NERR_Success;
+         return NERR_UserNotFound;
++    }
+ 
++    NETAPI_UnregisterUser(username);
+     list_remove(&user->entry);
+ 
+     HeapFree(GetProcessHeap(), 0, user->home_dir);
+@@ -1216,6 +1272,42 @@
+     return NERR_Success;
+ }
+ 
++/************************************************************
++ *                NetUserSetInfo  (NETAPI32.@)
++ */
++NET_API_STATUS WINAPI NetUserSetInfo(LPCWSTR servername, LPCWSTR username, DWORD level,
++                                     LPBYTE buf, LPDWORD parm_err)
++{
++    NET_API_STATUS status;
++    struct sam_user *user;
++
++    TRACE("(%s, %s, %ld, %p, %p)\n", debugstr_w(servername), debugstr_w(username), level, buf, parm_err);
++
++    if((status = NETAPI_ValidateServername(servername)) != NERR_Success)
++        return status;
++    if(!username || !buf)
++        return ERROR_INVALID_PARAMETER;
++
++    if((user = NETAPI_FindUser(username)))
++    {
++        if(level == 1003)
++        {
++            USER_INFO_1003 *info = (USER_INFO_1003 *)buf;
++
++            if(!info->usri1003_password || lstrlenW(info->usri1003_password) > PWLEN)
++                return NERR_PasswordTooShort;
++            lstrcpyW(user->user_password, info->usri1003_password);
++            return NERR_Success;
++        }
++    }
++    else if(!NETAPI_IsRegisteredUser(username) && !NETAPI_IsCurrentUser(username))
++        return NERR_UserNotFound;
++
++    /* there is no account database, nothing else is stored */
++    FIXME("Level %ld is not stored for user %s.\n", level, debugstr_w(username));
++    return NERR_Success;
++}
++
+ /************************************************************
+  *                NetUserGetInfo  (NETAPI32.@)
+  */
+--- a/dlls/netapi32/netapi32.spec
++++ b/dlls/netapi32/netapi32.spec
+@@ -217,7 +217,7 @@
+ @ stdcall NetUserModalsGet(wstr long ptr)
+ @ stub NetUserModalsSet
+ @ stub NetUserSetGroups
+-@ stub NetUserSetInfo
++@ stdcall NetUserSetInfo(wstr wstr long ptr ptr)
+ @ stdcall NetValidatePasswordPolicy(wstr ptr long ptr ptr)
+ @ stdcall NetValidatePasswordPolicyFree(ptr)
+ @ stdcall NetWkstaGetInfo(wstr long ptr)
+--- a/include/lmaccess.h
++++ b/include/lmaccess.h
+@@ -489,6 +489,7 @@
+ NET_API_STATUS WINAPI NetUserChangePassword(LPCWSTR,LPCWSTR,LPCWSTR,LPCWSTR);
+ NET_API_STATUS WINAPI NetUserDel(LPCWSTR,LPCWSTR);
+ NET_API_STATUS WINAPI NetUserEnum(LPCWSTR,DWORD,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD,LPDWORD);
++NET_API_STATUS WINAPI NetUserSetInfo(LPCWSTR,LPCWSTR,DWORD,LPBYTE,LPDWORD);
+ NET_API_STATUS WINAPI NetUserGetInfo(LPCWSTR,LPCWSTR,DWORD,LPBYTE*);
+ NET_API_STATUS WINAPI NetUserGetGroups(LPCWSTR,LPCWSTR,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD);
+ NET_API_STATUS WINAPI NetUserGetLocalGroups(LPCWSTR,LPCWSTR,DWORD,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD);

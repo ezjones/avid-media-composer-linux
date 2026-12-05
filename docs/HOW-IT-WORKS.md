@@ -10,9 +10,8 @@ PACE License Support 5.10.4, on **Fedora 45 (x86_64)** with Fedora's
 
 **What was never touched:** the PACE/iLok copy protection. Every fix below is
 either a gap in Wine (fixed in Wine), a broken runtime install (fixed by
-installing Microsoft's real files), a configuration choice, or, in exactly one
-place (section 1), a 3-byte change to an Avid privilege check, which you opt
-into explicitly.
+installing Microsoft's real files), or a configuration choice. No Avid file is
+modified.
 
 ---
 
@@ -73,28 +72,36 @@ window) and **signing in with an Avid account works**.
   with `LsaAddAccountRights`, and stores encrypted credentials in that key.
   Media Composer then signs in as that account at startup (`LogonUserA` plus
   thread impersonation) to get privileges such as raised base priority.
-- Under Wine, `NetUserAdd` is a stub that returns success without creating
-  anything, `LsaLookupNames2` then fails with `STATUS_NONE_MAPPED`
+- Under Wine, `NetUserAdd` only remembers the account inside the calling
+  process, `LsaLookupNames2` then fails with `STATUS_NONE_MAPPED`
   (`c0000073`), and `CreateUser.exe` quietly stops before writing the key.
-  Wine has no local account database, so this cannot be made to work as designed.
+  Wine has no local account database.
 - Launching "as administrator" (ShellExecute verb `runas`) does not help: the
   constructor is called with a flag that skips the real admin check, so Avid
   always takes the helper-account path.
 
-**Fix (opt-in, `40-apply-avid-fixes.sh --patch-coreutils`):** make the
-function that checks Administrators membership (RVA `0x159c` in this build)
-return "yes" (`mov al,1; ret`, 3 bytes). The class then sets its status to
-"impersonation not needed", which is the path Avid already has for genuine
-administrators. Nothing related to licensing is touched; activation through
-Avid Link and PACE happens separately and worked before this change.
+**Fix:** `patches/wine/0006-...patch`, in Wine. Wine already lets the current
+Unix user stand in for the one Windows user. The patch extends that: an account
+created with `NetUserAdd` is another name for that same user.
 
-`scripts/tools/patch_coreutils.py` only patches the known file (checked by
-SHA-256 and original bytes) and keeps `CoreUtils.dll.orig`.
+| Function | Change |
+|---|---|
+| `NetUserAdd`, `NetUserDel` (netapi32) | also record or remove the name under `HKLM\Software\Wine\LocalUsers`, so other processes see it |
+| `NetUserSetInfo` (netapi32) | was an unimplemented stub; now succeeds for known accounts (password level 1003 is kept for accounts created in the same process) |
+| name lookup (`LookupAccountName`, `LsaLookupNames2`; advapi32) | a recorded name resolves to the current user's SID |
+| `LogonUserW` (advapi32) | for the current user or a recorded name, returns a real primary token (a copy of the process token) instead of the fake handle `0xdeadbeef`; the password is not checked |
 
-*For another Avid version:* find the function in `CoreUtils.dll` that calls
-`AllocateAndInitializeSid` with sub-authorities 32/544 (`0x20`, `0x220`,
-`BUILTIN\Administrators`) followed by `CheckTokenMembership`; it is the first
-call in the `CWinAdminCredential` constructor.
+With that, Avid's own `CreateUser.exe -replace` completes (account, rights,
+password, the `User Mode` key, registry permissions), and at startup
+`CoreUtils.dll` signs in with `LogonUserA(name, ".", password,
+LOGON32_LOGON_BATCH)` on each of its threads and impersonates the token.
+`40-apply-avid-fixes.sh` runs `CreateUser.exe -replace` and checks that the key
+exists. **No Avid file is modified.**
+
+*History:* until this patch existed, the scripts offered an opt-in 3-byte change
+to `CoreUtils.dll` (the function that checks Administrators membership, RVA
+`0x159c` in build 26.8.0.58987, made to return "yes"). It is no longer used,
+and `40-apply-avid-fixes.sh` puts the original file back if it finds that change.
 
 ---
 
@@ -313,4 +320,3 @@ cause the lag, but removes the churn.
   directly on your hardware.
 - The splash shows `License Type: None`; Media Composer First still runs. This
   has not been investigated further.
-- The `CoreUtils.dll` change (section 1) modifies an Avid file. It is opt-in.
