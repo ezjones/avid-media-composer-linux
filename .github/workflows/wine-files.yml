@@ -5,6 +5,8 @@
 #
 # Runs weekly to pick up Fedora Wine updates (skips versions already released),
 # and on every push that changes the patches or the build (rebuilds and replaces).
+# Only main publishes releases; on other branches the tarball is a workflow
+# artifact, so an unmerged branch never changes what installs download.
 name: wine-files
 
 on:
@@ -82,7 +84,7 @@ jobs:
           name: logs-fedora${{ matrix.fedora }}
           path: work/*.log
 
-      - name: Publish
+      - name: Package
         if: steps.check.outputs.skip != 'true'
         run: |
           tgz="avid-wine-files-$WINE_VER.tar.gz"
@@ -92,6 +94,18 @@ jobs:
           EOF
           tar -C out -czf "$tgz" .
           sha256sum "$tgz" > "$tgz.sha256"
+
+      - name: Upload the tarball (branches other than main)
+        if: steps.check.outputs.skip != 'true' && github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: avid-wine-files-fedora${{ matrix.fedora }}
+          path: avid-wine-files-*
+
+      - name: Publish the release (main only)
+        if: steps.check.outputs.skip != 'true' && github.ref == 'refs/heads/main'
+        run: |
+          tgz="avid-wine-files-$WINE_VER.tar.gz"
           notes="Patched kernel32, powrprof, mpr, winmm, netapi32, advapi32 and winex11.so for Fedora's Wine $WINE_VER (fedora:$FEDORA).
 
           Wine is LGPL-2.1-or-later. Source: Fedora's wine-$WINE_VER.src.rpm (https://kojipkgs.fedoraproject.org/packages/wine/) plus patches/wine/ at $GITHUB_SHA."
