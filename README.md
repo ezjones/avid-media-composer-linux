@@ -154,8 +154,11 @@ and steps 20 to 60 do not depend on Fedora.
 - **Fedora Wine update:** the private Wine is a frozen copy and is not touched
   by dnf. To move to a newer Wine, rerun `scripts/10-get-wine.sh`. A weekly CI
   run publishes files for each new Fedora Wine; until it has, the script builds
-  them here. The patches were made for Wine 11.21, also apply to 11.22, and may
-  need refreshing for later versions.
+  them here. The patches were made for Wine 11.21 and also apply to 11.22; a
+  later version may need them refreshed. On the first start after moving to a
+  newer Wine, Wine updates the prefix and may offer to install "Wine Mono"
+  (its .NET replacement). Either answer is fine: Media Composer starts with or
+  without it.
 - **Undo:** delete `~/.local/opt/wine-avid`, `~/.local/share/wineprefixes/avid-mc`,
   `~/.cache/avid-media-composer-linux`, `~/.local/bin/avid-media-composer`,
   `~/.local/share/applications/avid-media-composer.desktop` and the
