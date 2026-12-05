@@ -105,8 +105,8 @@ can also be run one at a time and are safe to run again:
 
 | Script | Does | Needs |
 |---|---|---|
-| `scripts/00-install-deps.sh` | Fedora packages (Wine, DXVK, winetricks, mingw, build tools, X development headers) | sudo |
-| `scripts/10-build-wine.sh` | private Wine in `~/.local/opt/wine-avid`: a copy of Fedora's Wine with the files changed by `patches/wine/*` rebuilt. The system Wine is not modified | about 10 min, about 3 GB |
+| `scripts/00-install-deps.sh` | Fedora packages (Wine, DXVK, winetricks, unpacking tools) | sudo |
+| `scripts/10-get-wine.sh` | private Wine in `~/.local/opt/wine-avid`: a copy of Fedora's Wine with the 7 files that `patches/wine/*` changes swapped in. They are downloaded ready-made for your exact Wine version (built from `patches/wine/` by this repository's CI, see [Releases](../../releases)); if none exist for it, they are built here. The system Wine is not modified | a few MB of download; a local build needs sudo for the build packages, about 10 min and about 3 GB |
 | `scripts/20-create-prefix.sh` | prefix `~/.local/share/wineprefixes/avid-mc`, Windows 11 mode, fonts, VC++ runtimes, Microsoft's C++ DLLs, `D:` = `~/AvidMedia` | internet (Microsoft downloads) |
 | `scripts/30-install-avid.sh ZIP` | Avid's installers, unmodified: Media Composer MSI, PACE License Support, Avid Link | about 15 GB |
 | `scripts/40-apply-avid-fixes.sh` | SRT/NDI plugins moved aside, `Z:` drive removed, Avid's helper account created with Avid's own `CreateUser.exe` | |
@@ -114,10 +114,11 @@ can also be run one at a time and are safe to run again:
 | `scripts/60-verify.sh` | checks that every fix is in place, including that no Avid file is modified. Changes nothing | |
 
 Paths can be changed with `WINE_AVID_ROOT`, `AVID_PREFIX`, `AVID_MEDIA_DIR` and
-`AVID_WORK_DIR` (see `scripts/lib.sh`).
+`AVID_WORK_DIR` (see `scripts/lib.sh`). To build the Wine files from source
+instead of downloading them, run with `AVID_BUILD_WINE=1`.
 
 The scripts are written for Fedora. On another distribution the package names
-in step 00 and the way step 10 gets Wine's source need adapting; the patches
+in `scripts/lib.sh` and the way step 10 gets Wine and its source need adapting; the patches
 and steps 20 to 60 do not depend on Fedora.
 
 ## First start and licensing
@@ -139,8 +140,10 @@ and steps 20 to 60 do not depend on Fedora.
 - **Avid update:** a new version may put the SRT/NDI plugins back and may
   replace the helper account's login. Rerun `scripts/40-apply-avid-fixes.sh`.
 - **Fedora Wine update:** the private Wine is a frozen copy and is not touched
-  by dnf. To move to a newer Wine, rerun `scripts/10-build-wine.sh`. The patches
-  are made for Wine 11.21 and may need refreshing for other versions.
+  by dnf. To move to a newer Wine, rerun `scripts/10-get-wine.sh`. A weekly CI
+  run publishes files for each new Fedora Wine; until it has, the script builds
+  them here. The patches are made for Wine 11.21 and may need refreshing for
+  other versions.
 - **Undo:** delete `~/.local/opt/wine-avid`, `~/.local/share/wineprefixes/avid-mc`,
   `~/.cache/avid-media-composer-linux`, `~/.local/bin/avid-media-composer`,
   `~/.local/share/applications/avid-media-composer.desktop` and the

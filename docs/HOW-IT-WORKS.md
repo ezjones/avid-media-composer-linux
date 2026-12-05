@@ -288,9 +288,11 @@ event, and the handler copies the window again. The immediate copy is kept.
 `libXdamage.so.1` is loaded at run time; without it the driver behaves as
 before. `WINE_X11_NO_PRESENT_DAMAGE=1` turns the fix off for comparison.
 
-This is the only fix on the Unix side of Wine: `10-build-wine.sh` rebuilds
-`winex11.so` and therefore configures the build with X, OpenGL and Vulkan, so
-the rebuilt driver has the same features as Fedora's.
+This is the only fix on the Unix side of Wine: `scripts/tools/build-wine-files.sh`
+rebuilds `winex11.so` and therefore configures the build with X, OpenGL and
+Vulkan, so the rebuilt driver has the same features as Fedora's. It is built
+in a container of the same Fedora release, against the same libraries, as the
+Wine it is installed into.
 
 **Found on the way, `patches/wine/0004-...patch`:** Qt starts and stops a
 multimedia timer constantly. Wine's `winmm` ends its timer thread whenever no

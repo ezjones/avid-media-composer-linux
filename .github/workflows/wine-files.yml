@@ -1,0 +1,104 @@
+# Builds the 7 Wine files that patches/wine/ changes, for the Wine that Fedora
+# currently ships, and publishes them as GitHub Release "wine-<version-release>"
+# (e.g. wine-11.21-1.fc45). scripts/10-get-wine.sh downloads the release that
+# matches the installed Wine, so users do not need a compiler.
+#
+# Runs weekly to pick up Fedora Wine updates (skips versions already released),
+# and on every push that changes the patches or the build (rebuilds and replaces).
+name: wine-files
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if a release for this Wine version exists
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    paths:
+      - patches/wine/**
+      - scripts/tools/build-wine-files.sh
+      - scripts/lib.sh
+      - .github/workflows/wine-files.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wine-files-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: ["45"]
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:${{ matrix.fedora }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      EVENT: ${{ github.event_name }}
+      FORCE: ${{ inputs.force }}
+      FEDORA: ${{ matrix.fedora }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      AVID_WORK_DIR: ${{ github.workspace }}/work
+    steps:
+      - name: Install git and gh
+        run: dnf -y install --skip-unavailable git gh dnf5-plugins
+
+      - uses: actions/checkout@v4
+
+      - name: Install the build packages
+        run: |
+          source scripts/lib.sh
+          dnf -y install wine-core "${BUILD_PKGS[@]}"
+          echo "WINE_VER=$(fedora_wine_version)" >> "$GITHUB_ENV"
+
+      - name: Check for an existing release
+        id: check
+        run: |
+          if [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$FORCE" != true ]; }; then
+            if gh release view "wine-$WINE_VER" >/dev/null 2>&1; then
+              echo "release wine-$WINE_VER exists, nothing to do"
+              echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        if: steps.check.outputs.skip != 'true'
+        run: scripts/tools/build-wine-files.sh "$GITHUB_WORKSPACE/out"
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-fedora${{ matrix.fedora }}
+          path: work/*.log
+
+      - name: Publish
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          tgz="avid-wine-files-$WINE_VER.tar.gz"
+          cat > out/SOURCE <<EOF
+          Built from Fedora's wine-$WINE_VER.src.rpm with the patches in patches/wine/
+          of $GITHUB_REPOSITORY at commit $GITHUB_SHA.
+          EOF
+          tar -C out -czf "$tgz" .
+          sha256sum "$tgz" > "$tgz.sha256"
+          notes="Patched kernel32, powrprof, mpr, winmm, netapi32, advapi32 and winex11.so for Fedora's Wine $WINE_VER (fedora:$FEDORA).
+
+          Wine is LGPL-2.1-or-later. Source: Fedora's wine-$WINE_VER.src.rpm (https://kojipkgs.fedoraproject.org/packages/wine/) plus patches/wine/ at $GITHUB_SHA."
+          if gh release view "wine-$WINE_VER" >/dev/null 2>&1; then
+            gh release upload "wine-$WINE_VER" "$tgz" "$tgz.sha256" --clobber
+            gh release edit "wine-$WINE_VER" --notes "$notes"
+          else
+            gh release create "wine-$WINE_VER" "$tgz" "$tgz.sha256" --target "$GITHUB_SHA" \
+              --title "Patched Wine files for Fedora Wine $WINE_VER" --notes "$notes"
+          fi
