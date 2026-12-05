@@ -4,15 +4,32 @@
 
 ▶ **[Watch the demo on YouTube: Avid Media Composer running directly on Linux](https://youtu.be/A-kSOs17gh0)**
 
-Scripts, Wine patches and documentation to run **Avid Media Composer** on Linux
-under Wine, without a virtual machine. **Media Composer First** and **Media
-Composer Ultimate** were both tested and work.
+This repository contains a way to make **Avid Media Composer run directly on
+Linux**: no virtual machine, no dual boot, no second computer.
 
-For years, running Media Composer on Linux has been treated as out of reach.
-The usual advice is a Windows virtual machine, which Avid only licenses with a
-separate VM option (included in Enterprise), or dual-booting. Avid's iLok/PACE
-copy protection has a long record of not working under Wine at all. We could
-not find any earlier public report of Media Composer running this way.
+For editors who work on Linux, this has been the holy grail. Media Composer is
+the editing system much of film and television is cut on, and it has never had
+a Linux version. Running the Windows version under Wine was widely regarded as
+somewhere between very difficult and impossible. It leans on an unusually large
+number of Windows components: its own installer and helper services, a hidden
+Windows user account, several generations of Microsoft runtimes, Direct3D, a
+separate audio engine, and iLok/PACE copy protection, which has a long record
+of not working under Wine. The usual advice was a Windows virtual machine,
+which Avid only licenses with a separate VM option (included in Enterprise), or
+to dual-boot. As far as we can find, nobody had publicly reported Media Composer
+running under Wine before this.
+
+Making it work meant **fixing Wine itself**. Media Composer asks Windows for
+things Wine did not provide or got wrong, and no setting or workaround could
+supply them: without the Wine patches in this repository it does not get past
+its splash screen, and without the last of them it starts but is too slow to
+respond to be usable. Each fix was found by tracing what Media Composer was
+waiting for and then correcting Wine's behaviour to match Windows. Avid's own
+software is left exactly as Avid ships it.
+
+**Media Composer First** and **Media Composer Ultimate** were both tested and
+work. This repository holds the Wine patches, an installer script that applies
+everything, and a full account of each problem and its fix.
 
 This project runs it **directly on Linux**, as a **real, licensed Avid
 installation**:
