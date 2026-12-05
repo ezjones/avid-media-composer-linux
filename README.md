@@ -1,5 +1,7 @@
 # Avid Media Composer on Linux (Wine)
 
+![Avid Media Composer's logo and Tux, the Linux penguin, in front of a Media Composer timeline](docs/images/banner.png)
+
 Scripts, Wine patches and documentation to run **Avid Media Composer** on Linux
 under Wine, without a virtual machine. **Media Composer First** and **Media
 Composer Ultimate** were both tested and work.
@@ -36,6 +38,11 @@ installer from avid.com, an Avid account and, for the paid editions, a licence.
 
 Tested on **Fedora 45 (x86_64, KDE Plasma on Wayland)** with Fedora's
 Wine 11.21 (Staging), DXVK, and **Media Composer 2026.8** (26.8.0.58987).
+
+Fedora 45 now ships Wine 11.22. All six patches apply to it, and ready-made
+files for it are published under
+[Releases](https://github.com/ezjones/avid-media-composer-linux/releases), but
+Media Composer has not yet been run on 11.22.
 
 | Edition | Licence | Result |
 |---|---|---|
@@ -99,7 +106,7 @@ So the complete list of changes is:
 ## Install
 
 ```sh
-git clone <this repo> && cd avid-media-composer-linux
+git clone https://github.com/ezjones/avid-media-composer-linux.git && cd avid-media-composer-linux
 ./install.sh ~/Downloads/Media_Composer_<version>_Win.zip
 ```
 
@@ -109,7 +116,7 @@ can also be run one at a time and are safe to run again:
 | Script | Does | Needs |
 |---|---|---|
 | `scripts/00-install-deps.sh` | Fedora packages (Wine, DXVK, winetricks, unpacking tools) | sudo |
-| `scripts/10-get-wine.sh` | private Wine in `~/.local/opt/wine-avid`: a copy of Fedora's Wine with the 7 files that `patches/wine/*` changes swapped in. They are downloaded ready-made for your exact Wine version (built from `patches/wine/` by this repository's CI, see [Releases](../../releases)); if none exist for it, they are built here. The system Wine is not modified | a few MB of download; a local build needs sudo for the build packages, about 10 min and about 3 GB |
+| `scripts/10-get-wine.sh` | private Wine in `~/.local/opt/wine-avid`: a copy of Fedora's Wine with the 7 files that `patches/wine/*` changes swapped in. They are downloaded ready-made for your exact Wine version (built from `patches/wine/` by this repository's CI, see [Releases](https://github.com/ezjones/avid-media-composer-linux/releases)); if none exist for it, they are built here. The system Wine is not modified | a few MB of download; a local build needs sudo for the build packages, about 10 min and about 3 GB |
 | `scripts/20-create-prefix.sh` | prefix `~/.local/share/wineprefixes/avid-mc`, Windows 11 mode, fonts, VC++ runtimes, Microsoft's C++ DLLs, `D:` = `~/AvidMedia` | internet (Microsoft downloads) |
 | `scripts/30-install-avid.sh ZIP` | Avid's installers, unmodified: Media Composer MSI, PACE License Support, Avid Link | about 15 GB |
 | `scripts/40-apply-avid-fixes.sh` | SRT/NDI plugins moved aside, `Z:` drive removed, Avid's helper account created with Avid's own `CreateUser.exe` | |
@@ -145,8 +152,8 @@ and steps 20 to 60 do not depend on Fedora.
 - **Fedora Wine update:** the private Wine is a frozen copy and is not touched
   by dnf. To move to a newer Wine, rerun `scripts/10-get-wine.sh`. A weekly CI
   run publishes files for each new Fedora Wine; until it has, the script builds
-  them here. The patches are made for Wine 11.21 and may need refreshing for
-  other versions.
+  them here. The patches were made for Wine 11.21, also apply to 11.22, and may
+  need refreshing for later versions.
 - **Undo:** delete `~/.local/opt/wine-avid`, `~/.local/share/wineprefixes/avid-mc`,
   `~/.cache/avid-media-composer-linux`, `~/.local/bin/avid-media-composer`,
   `~/.local/share/applications/avid-media-composer.desktop` and the
@@ -166,10 +173,12 @@ and steps 20 to 60 do not depend on Fedora.
   every camera format, third-party AVX plugins, long editing sessions.
 - `MediaEngineService` (Interplay media engine) does not load: its OpenSSL DLLs
   are missing from Avid's package. That has no visible effect so far.
-- The Wine build (step 10) was run from scratch in its final form, and the
-  checks in step 60 pass on the test machine. Steps 20 to 50 were run when the
-  setup was first made and changed slightly since. A single `install.sh` run
-  from start to finish on a fresh Fedora installation is still to be done.
+- The local Wine build was run from scratch in its final form, and the checks
+  in step 60 pass on the test machine. Downloading the ready-made Wine files
+  (step 10's default) has been checked in CI, not yet on the test machine.
+  Steps 20 to 50 were run when the setup was first made and changed slightly
+  since. A single `install.sh` run from start to finish on a fresh Fedora
+  installation is still to be done.
 
 ## Repository layout
 
@@ -177,11 +186,14 @@ and steps 20 to 60 do not depend on Fedora.
 install.sh                     the one script: runs every step
 scripts/                       the steps; lib.sh holds shared settings
 scripts/60-verify.sh           read-only check of every fix
-scripts/tools/                 wnettest.c (checks Wine's network-drive answer)
-patches/wine/                  the six Wine patches (made for Wine 11.21)
+scripts/tools/                 build-wine-files.sh (builds the patched Wine files),
+                               wnettest.c (checks Wine's network-drive answer)
+patches/wine/                  the six Wine patches (made for Wine 11.21, apply to 11.22)
+.github/workflows/             CI that builds and publishes the patched Wine files
 docs/HOW-IT-WORKS.md           every problem: symptom, diagnosis, cause, fix
 docs/DIAGNOSTICS.md            how the problems were found, for the next one
 docs/NEXT-STEPS.md             ideas for further work
+docs/images/                   pictures for this README
 ```
 
 ## Licences
