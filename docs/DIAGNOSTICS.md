@@ -70,3 +70,34 @@ minutes; use short runs.
 Wine's windows do not always appear in `xprop -root _NET_CLIENT_LIST` on a
 Wayland desktop (XWayland); the splash itself did not. Ask a human what is on
 screen, or rely on `+msgbox`.
+
+## The interface reacts late
+
+When input seems delayed, first find out which side is late: Avid acting on
+the input, or the screen showing the result.
+
+- **Is the input late?** `WINEDEBUG=+relay,+key,+timestamp` (large log) shows
+  when each key and click reaches Avid's window procedure. Here they arrived
+  within about 1 ms.
+- **Is Avid busy?** `top -H -p <pid>`: an idle main thread during the delay
+  means it is waiting, not working.
+- **A telling test:** press two different keys quickly. If the first key's
+  result appears when the second key is pressed, the screen is one frame
+  behind: each redraw shows the previous frame.
+- **Confirm it:** `WINEDEBUG=+x11drv,+timestamp` logs every copy of a
+  Direct3D/Vulkan frame into the window (`X11DRV_client_surface_present`) and,
+  with the patched driver, every frame arrival (`X11DRV_DamageNotify`). The
+  arrival comes 1 to 2 ms after the copy. `WINE_X11_NO_PRESENT_DAMAGE=1` turns
+  the fix off, to compare.
+
+Keep an eye on the size of trace logs, and stop the Wine server of the prefix
+(`wineserver -k`) after a traced run: it keeps the trace setting, and keeps
+logging, for every program started in that prefix until it exits.
+
+## Trying a Wine change safely
+
+On btrfs, `cp -a --reflink=auto` makes an instant copy of both the private Wine
+and the prefix, so a change can be tried without touching the working setup.
+In the copied prefix, point `dosdevices/d:` at an empty folder, and remember
+that `drive_c/users/<you>/Documents` is a link to your real Documents folder:
+a test copy of Media Composer opens your real projects.

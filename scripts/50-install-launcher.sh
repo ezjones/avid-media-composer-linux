@@ -17,16 +17,38 @@ exec "$WINE_BIN" ./AvidMediaComposer.exe "\$@"
 EOF
 chmod +x "$bin"
 
+# Icon: taken from the user's own AvidMediaComposer.exe (nothing of Avid's is shipped here).
+icon=applications-multimedia
+if command -v wrestool >/dev/null && command -v icotool >/dev/null; then
+  tmp=$(mktemp -d)
+  if wrestool -x -t 14 -n 00_MCAPPICON -o "$tmp/mc.ico" "$MC_DIR/AvidMediaComposer.exe" 2>/dev/null \
+     && icotool -x -o "$tmp" "$tmp/mc.ico" 2>/dev/null; then
+    for f in "$tmp"/*.png; do
+      sz=$(basename "$f" | sed -E 's/.*_([0-9]+)x[0-9]+x[0-9]+\.png/\1/')
+      d="$HOME/.local/share/icons/hicolor/${sz}x${sz}/apps"
+      mkdir -p "$d" && cp "$f" "$d/avid-media-composer.png"
+    done
+    icon=avid-media-composer
+    ok "icon installed from AvidMediaComposer.exe"
+  else
+    warn "could not extract the icon from AvidMediaComposer.exe, using a generic one"
+  fi
+  rm -rf "$tmp"
+else
+  warn "icoutils not installed, using a generic icon"
+fi
+
 cat > "$HOME/.local/share/applications/avid-media-composer.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Avid Media Composer
 Comment=Avid Media Composer (Wine)
 Exec=$bin
-Icon=applications-multimedia
+Icon=$icon
 Categories=AudioVideo;Video;AudioVideoEditing;
 Terminal=false
 StartupNotify=true
+StartupWMClass=avidmediacomposer.exe
 EOF
 # The Avid installers make Wine create menu entries, file associations (.avb,
 # .aaf, .mxf, ...), an avidlink: URL handler and a desktop shortcut. Wine writes
@@ -58,5 +80,6 @@ ok "launcher: $bin"
 ok "menu entry and desktop shortcut: Avid Media Composer"
 ok "Avid file types and avidlink: links use the patched Wine"
 echo
-echo "First run: start Avid Link to sign in with your Avid account:"
+echo "First run: start Avid Link from the menu (Wine > Programs > Avid) and sign in with your"
+echo "Avid account to activate your licence. From a terminal:"
 echo "  WINEPREFIX=\"$AVID_PREFIX\" \"$WINE_BIN\" 'C:\\Program Files\\Avid\\Avid Link\\Avid Link.exe'"

@@ -11,7 +11,7 @@
 # which is intended: rerun this script after a Wine update if you want it.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-need rpm dnf rpm2cpio cpio x86_64-w64-mingw32-gcc gcc make flex bison perl python3
+need rpm dnf rpm2cpio cpio x86_64-w64-mingw32-gcc gcc make flex bison perl python3 curl
 
 ver=$(rpm -q --qf '%{VERSION}-%{RELEASE}' wine-core) || die "Fedora's wine-core is not installed"
 upver=${ver%%-*}
@@ -23,7 +23,15 @@ mkdir -p "$src"
 # 1. Fedora's source package (no sudo needed).
 if ! ls "$src"/wine-"$ver".src.rpm >/dev/null 2>&1; then
   say "downloading Fedora source package wine-$ver"
-  (cd "$src" && dnf download --source --enablerepo=fedora-source,updates-source "wine-$ver")
+  # Fedora's repositories only carry the newest build. When the installed Wine is older than
+  # that, its source package is still in Fedora's build system (Koji).
+  rel=${ver#*-}
+  (cd "$src" && dnf download -y --source --enablerepo=fedora-source,updates-source "wine-$ver" >/dev/null 2>&1) \
+    || { say "not in the repositories any more, fetching it from Fedora's build system (Koji)"
+         curl -fsSL -o "$src/wine-$ver.src.rpm.part" \
+           "https://kojipkgs.fedoraproject.org/packages/wine/$upver/$rel/src/wine-$ver.src.rpm" \
+           && mv "$src/wine-$ver.src.rpm.part" "$src/wine-$ver.src.rpm"; } \
+    || die "could not download wine-$ver.src.rpm (or run 'sudo dnf upgrade wine\*' and try again)"
 fi
 (cd "$src" && rpm2cpio wine-"$ver".src.rpm | cpio -idm --quiet 2>/dev/null)
 

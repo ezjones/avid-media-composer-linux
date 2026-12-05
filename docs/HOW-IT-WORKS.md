@@ -4,7 +4,9 @@ This is the full record of every problem between "download the installer" and
 "Media Composer plays and transcodes video with audio", in the order they were
 hit. Each section has the symptom, how it was diagnosed, the cause, and the fix.
 
-Tested with **Media Composer First 2026.8 (26.8.0.58987)**, Avid Link 26.4,
+Tested with **Media Composer 2026.8 (26.8.0.58987)**, run as Media Composer
+First and, with a paid licence activated in Avid Link, as Media Composer
+Ultimate; Avid Link 26.4,
 PACE License Support 5.10.4, on **Fedora 45 (x86_64)** with Fedora's
 **Wine 11.21 (Staging)** and DXVK.
 

@@ -1,7 +1,8 @@
 # Avid Media Composer on Linux (Wine)
 
-Scripts, Wine patches and documentation to run **Avid Media Composer First** on
-Linux under Wine, without a virtual machine.
+Scripts, Wine patches and documentation to run **Avid Media Composer** on Linux
+under Wine, without a virtual machine. **Media Composer First** and **Media
+Composer Ultimate** were both tested and work.
 
 For years, running Media Composer on Linux has been treated as out of reach.
 The usual advice is a Windows virtual machine, which Avid only licenses with a
@@ -9,36 +10,42 @@ separate VM option (included in Enterprise), or dual-booting. Avid's iLok/PACE
 copy protection has a long record of not working under Wine at all. We could
 not find any earlier public report of Media Composer running this way.
 
-This project runs it **natively on Linux, with no virtual machine**, using an
-**officially downloaded copy activated through Avid's own Avid Link and iLok
-licensing**:
+This project runs it **directly on Linux**, as a **real, licensed Avid
+installation**:
 
 - **It is the official Windows version.** The same Windows installer from
   avid.com that a Windows user downloads, installed with Avid's own MSI package.
   There is no Linux port, no repackaged build and no cracked copy.
-- **Media Composer's program file is untouched.** `AvidMediaComposer.exe` was
-  not decompiled, patched or modified in any form, and neither were Avid Link,
-  PACE or any copy-protected component. While diagnosing, a few of Avid's DLLs
-  were inspected read-only (disassembly of short code paths, to see which
-  Windows calls Wine got wrong). No Avid file is modified.
-- **Licensing is untouched.** You sign in with your own Avid account; PACE/iLok
+- **Avid is not modified at all.** No Avid file is changed: not
+  `AvidMediaComposer.exe`, not any of its DLLs, not Avid Link, not PACE. Two
+  optional network-output plugins are moved to another folder (not deleted, not
+  edited), and Avid's own account tool is run a second time. That is everything
+  that happens inside Avid's installation.
+- **Licensing is real and untouched.** You sign in to Avid Link with your own
+  Avid account and activate your own licence, exactly as on Windows. PACE/iLok
   activation and protection run as Avid designed them. Nothing here bypasses,
   disables or patches the copy protection.
-- **The fixes are in Wine.** The problems were gaps or wrong behaviour in Wine
-  (missing Windows functions, no local accounts, network-drive enumeration, late
-  screen updates), a half-finished runtime install, or a plugin choice. They are fixed in a private Wine build and the
-  prefix, not in Avid.
+- **Every fix is in Wine or in the Wine prefix.** Media Composer did not run
+  because Wine was missing things Windows has. Those gaps are fixed in a
+  private Wine build, which leaves the system's Wine alone.
+
+This repository contains **no Avid software**. You need your own Media Composer
+installer from avid.com, an Avid account and, for the paid editions, a licence.
 
 ## Status
 
-Tested on **Fedora 45 (x86_64)** with Fedora's Wine 11.21 (Staging) and
-**Media Composer First 2026.8** (26.8.0.58987).
+Tested on **Fedora 45 (x86_64, KDE Plasma on Wayland)** with Fedora's
+Wine 11.21 (Staging), DXVK, and **Media Composer 2026.8** (26.8.0.58987).
 
-Only **Media Composer First** has been tested so far, because no paid licence
-was available on the test machine. **Media Composer and Media Composer Ultimate**
-use the same Windows installer, program files and Avid Link/iLok activation,
-so they are expected to work the same way, but this has not been confirmed yet.
-Reports are welcome.
+| Edition | Licence | Result |
+|---|---|---|
+| Media Composer First | free, activated through Avid Link | ✅ works |
+| Media Composer Ultimate | paid, activated through Avid Link | ✅ works |
+
+Both editions are the same installed program; the licence activated in Avid
+Link decides which one starts. Standard Media Composer (the edition between the
+two) uses the same program and licensing and is expected to work, but was not
+tested.
 
 ### What works
 
@@ -47,7 +54,7 @@ Reports are welcome.
 | Installation, Avid Link sign-in, iLok/PACE activation | ✅ works |
 | Projects and bins | ✅ works |
 | Playback of video with audio | ✅ works |
-| Editing on the timeline | ✅ works |
+| Editing on the timeline, responsive interface | ✅ works |
 | Transcoding | ✅ works |
 | Consolidating media | ✅ works |
 | Video effects | ✅ works |
@@ -56,28 +63,35 @@ Reports are welcome.
 | Audio effects | ✅ works |
 | Color correction | ✅ works |
 
-Not yet tested is listed under [Known limits](#known-limits).
+This list was checked in detail with Media Composer First. What has not been
+tested is listed under [Known limits](#known-limits).
 
-This repository contains **no Avid software**. You need your own Media Composer
-installer from avid.com and an Avid account.
+## What was required
 
-## What it takes
+Six problems stood between Avid's installer and a Media Composer you can work
+in. None of them was the copy protection, and none needed a change to Avid.
+Each is explained in full, with how it was found, in
+[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
-Five problems stand between the installer and a working Media Composer, and a
-sixth made the running program lag. Each is
-explained in detail in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+| # | Symptom | Cause | Fix | Where |
+|---|---|---|---|---|
+| 1 | `CWinAdminCredential: #UM003: 1008` at startup | Avid signs in as a hidden local helper account that its installer creates. Wine has one user and no account database | Wine treats created accounts as other names for its one user, and signing in returns a real token. Avid's own `CreateUser.exe` then works | Wine: `netapi32`, `advapi32` |
+| 2 | `EssentialResourceNotAvailableError`, then quit | Avid picks SRT (video over network) as an output, and SRT fails to start under Wine | the SRT and NDI output plugins are moved to another folder | Avid's plugin folder |
+| 3 | splash stuck at `AMPIPluginDSM.avx` (a hidden "AAE.dll could not be loaded") | Wine lacks 5 Windows functions the audio engine calls | the functions are added | Wine: `kernel32`, `powrprof` |
+| 4 | "AAXHost.dll could not be loaded" | the Visual C++ 2022 installer leaves Wine's own C++ runtime in place, which lacks functions Avid uses | Microsoft's runtime DLLs are installed directly | Wine prefix |
+| 5 | splash stuck at "Volume Manager", one core at 100% | Wine answers "no network" when asked to list network drives, and Avid retries forever | Wine returns an empty list, as Windows does | Wine: `mpr` |
+| 6 | clicks and keys appear about 2 seconds late, or only after the next keypress | Wine's X11 driver copies each Direct3D frame into the window before the graphics driver has delivered it, so the screen stays one frame behind | the driver copies again when the frame arrives | Wine: `winex11` (and `winmm`, a timer-thread fix found on the way) |
 
-| # | Symptom | Cause | Fix |
-|---|---|---|---|
-| 1 | `CWinAdminCredential: #UM003: 1008` | Avid signs in as a hidden local helper account; Wine has no local accounts | Wine patch: `netapi32`, `advapi32` (created accounts become names for the one Wine user); Avid's `CreateUser.exe` is run again |
-| 2 | `EssentialResourceNotAvailableError` | SRT video-over-network output fails under Wine | SRT and NDI output plugins moved aside |
-| 3 | stuck at `AMPIPluginDSM.avx` (hidden "AAE.dll could not be loaded") | Wine lacks 5 Windows functions | Wine patches: `kernel32`, `powrprof` |
-| 4 | "AAXHost.dll could not be loaded" | `vcrun2022` leaves Wine's own C++ runtime in place | install Microsoft's runtime DLLs directly |
-| 5 | stuck at "Volume Manager", 100% CPU | Wine refuses to enumerate network drives at all, so Avid retries forever | Wine patch: `mpr` |
-| 6 | clicks and keys show on screen about 2 seconds late, or only after the next keypress | Wine's X11 driver copies each Direct3D frame to the window before the graphics driver has delivered it, so the screen stays one frame behind | Wine patch: `winex11` (plus `winmm`, a timer-thread fix found on the way) |
+So the complete list of changes is:
 
-The PACE/iLok copy protection is never modified. Activation goes through Avid
-Link as on Windows.
+| What | Changed? |
+|---|---|
+| Avid's program files (`AvidMediaComposer.exe`, DLLs, Avid Link, PACE) | **no** |
+| Avid's licensing and copy protection | **no** |
+| Avid's plugin folder | two plugin files moved to `Program Files/Avid/disabled-plugins` |
+| The system's Wine | **no** |
+| A private copy of Wine (`~/.local/opt/wine-avid`) | seven files rebuilt from Wine's source with the patches in `patches/wine/` |
+| The Wine prefix | Microsoft's C++ runtime, drive letters, the account Avid's own tool creates |
 
 ## Install
 
@@ -86,61 +100,82 @@ git clone <this repo> && cd avid-media-composer-linux
 ./install.sh ~/Downloads/Media_Composer_<version>_Win.zip
 ```
 
-`install.sh` runs these steps, which can also be run one at a time:
+`install.sh` is the one script that does everything. It runs these steps, which
+can also be run one at a time and are safe to run again:
 
 | Script | Does | Needs |
 |---|---|---|
-| `scripts/00-install-deps.sh` | Fedora packages (Wine, winetricks, mingw, build tools) | sudo |
-| `scripts/10-build-wine.sh` | private Wine in `~/.local/opt/wine-avid`: Fedora's Wine with `patches/wine/*` built in. The system Wine is not modified | about 10 min, about 2 GB |
+| `scripts/00-install-deps.sh` | Fedora packages (Wine, DXVK, winetricks, mingw, build tools, X development headers) | sudo |
+| `scripts/10-build-wine.sh` | private Wine in `~/.local/opt/wine-avid`: a copy of Fedora's Wine with the files changed by `patches/wine/*` rebuilt. The system Wine is not modified | about 10 min, about 3 GB |
 | `scripts/20-create-prefix.sh` | prefix `~/.local/share/wineprefixes/avid-mc`, Windows 11 mode, fonts, VC++ runtimes, Microsoft's C++ DLLs, `D:` = `~/AvidMedia` | internet (Microsoft downloads) |
-| `scripts/30-install-avid.sh ZIP` | Media Composer MSI, PACE License Support, Avid Link | about 15 GB |
-| `scripts/40-apply-avid-fixes.sh` | SRT/NDI plugins aside, `Z:` drive removed, Avid's helper account created with its own `CreateUser.exe` | |
-| `scripts/50-install-launcher.sh` | `~/.local/bin/avid-media-composer` and a menu entry | |
+| `scripts/30-install-avid.sh ZIP` | Avid's installers, unmodified: Media Composer MSI, PACE License Support, Avid Link | about 15 GB |
+| `scripts/40-apply-avid-fixes.sh` | SRT/NDI plugins moved aside, `Z:` drive removed, Avid's helper account created with Avid's own `CreateUser.exe` | |
+| `scripts/50-install-launcher.sh` | `~/.local/bin/avid-media-composer`, a menu entry and a desktop shortcut with Avid's icon (taken from your installed copy) | |
+| `scripts/60-verify.sh` | checks that every fix is in place, including that no Avid file is modified. Changes nothing | |
 
 Paths can be changed with `WINE_AVID_ROOT`, `AVID_PREFIX`, `AVID_MEDIA_DIR` and
 `AVID_WORK_DIR` (see `scripts/lib.sh`).
 
-## First start
+The scripts are written for Fedora. On another distribution the package names
+in step 00 and the way step 10 gets Wine's source need adapting; the patches
+and steps 20 to 60 do not depend on Fedora.
 
-1. Start Avid Link and sign in (the command is printed at the end of the install).
-   It starts in the tray; start it a second time to open its window.
-2. Start **Avid Media Composer** from the menu, or run `avid-media-composer`.
-   The first start takes a minute or two.
-3. Keep media on `D:`, which is `~/AvidMedia` on the Linux side.
+## First start and licensing
 
-## Maintenance
+1. Start **Avid Link** from the application menu (Wine → Programs → Avid) and
+   sign in with your Avid account. It starts in the tray; start it a second
+   time if no window opens.
+2. Activate your licence in Avid Link, the same way as on Windows. Media
+   Composer First needs only the free account; Ultimate uses the licence on
+   your account.
+3. Start **Avid Media Composer** from the menu or the desktop, or run
+   `avid-media-composer`. The first start takes a minute or two.
+4. Keep media on `D:`, which is `~/AvidMedia` on the Linux side.
 
-- **Avid update:** the new version may restore the SRT/NDI plugins. Rerun
-  `scripts/40-apply-avid-fixes.sh`.
+## Checking and maintenance
+
+- **Is everything in place?** Run `scripts/60-verify.sh`. It lists each fix and
+  says which one is missing.
+- **Avid update:** a new version may put the SRT/NDI plugins back and may
+  replace the helper account's login. Rerun `scripts/40-apply-avid-fixes.sh`.
 - **Fedora Wine update:** the private Wine is a frozen copy and is not touched
   by dnf. To move to a newer Wine, rerun `scripts/10-build-wine.sh`. The patches
-  may need refreshing for other Wine versions.
+  are made for Wine 11.21 and may need refreshing for other versions.
 - **Undo:** delete `~/.local/opt/wine-avid`, `~/.local/share/wineprefixes/avid-mc`,
-  `~/.cache/avid-media-composer-linux`, `~/.local/bin/avid-media-composer` and
-  `~/.local/share/applications/avid-media-composer.desktop`.
+  `~/.cache/avid-media-composer-linux`, `~/.local/bin/avid-media-composer`,
+  `~/.local/share/applications/avid-media-composer.desktop` and the
+  `avid-media-composer.png` icons under `~/.local/share/icons/hicolor`.
 
 ## Known limits
 
-- Tested only on the setup above, with Media Composer **First**. Media Composer
-  and Ultimate are expected to work the same way but are unconfirmed. Avid
-  hardware, shared storage and hardware licence dongles are untested; dongles
-  cannot work, because their driver is a kernel driver.
-- The splash says `License Type: None`, but First still runs.
+- Tested on one machine with the setup above. Avid hardware, shared storage
+  and hardware licence dongles are untested; dongles cannot work, because their
+  driver is a Windows kernel driver.
+- Wine's X11 driver is required (the default; it runs through XWayland on a
+  Wayland desktop). Media Composer crashes with Wine's Wayland driver and with
+  Wine's own Direct3D, so DXVK is required too.
+- With Media Composer First the splash says `License Type: None`, and First
+  still runs.
 - Not yet tested: the full range of export formats, Titler+, AMA linking of
   every camera format, third-party AVX plugins, long editing sessions.
 - `MediaEngineService` (Interplay media engine) does not load: its OpenSSL DLLs
   are missing from Avid's package. That has no visible effect so far.
+- The Wine build (step 10) was run from scratch in its final form, and the
+  checks in step 60 pass on the test machine. Steps 20 to 50 were run when the
+  setup was first made and changed slightly since. A single `install.sh` run
+  from start to finish on a fresh Fedora installation is still to be done.
 
 ## Repository layout
 
 ```
-install.sh                     runs all steps
+install.sh                     the one script: runs every step
 scripts/                       the steps; lib.sh holds shared settings
-scripts/tools/                 wnettest.c (WNet check)
-patches/wine/                  the six Wine patches (apply to Wine 11.21)
+scripts/60-verify.sh           read-only check of every fix
+scripts/tools/                 wnettest.c (checks Wine's network-drive answer)
+patches/wine/                  the six Wine patches (made for Wine 11.21)
 docs/HOW-IT-WORKS.md           every problem: symptom, diagnosis, cause, fix
 docs/DIAGNOSTICS.md            how the problems were found, for the next one
-docs/NEXT-STEPS.md             planned work
+docs/NEXT-STEPS.md             ideas for further work
 ```
 
 ## Licences

@@ -9,6 +9,7 @@ source "$(dirname "$0")/lib.sh"
 PKGS=(
   wine wine-dxvk winetricks           # Fedora's Wine (the private copy is made from it)
   msitools cabextract 7zip            # unpack MSI / cab / zip installers
+  icoutils                            # extract the launcher icon from AvidMediaComposer.exe
   mingw64-gcc                         # cross compiler for Wine's Windows-side DLLs
   gcc make flex bison perl pkgconf    # host tools Wine's build needs
   python3 rpm cpio                    # rpm2cpio + cpio unpack the source package
