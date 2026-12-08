@@ -1,0 +1,31 @@
+diff --git a/dlls/ole32/storage32.c b/dlls/ole32/storage32.c
+index 9397e96..d17a5ea 100644
+--- a/dlls/ole32/storage32.c
++++ b/dlls/ole32/storage32.c
+@@ -1673,6 +1673,9 @@ static HRESULT WINAPI StorageBaseImpl_OpenStorage(
+     }
+   }
+ 
++  /* Same as create_storagefile: use direct mode for substorages too. */
++  grfMode &= ~(STGM_TRANSACTED | STGM_NOSCRATCH | STGM_NOSNAPSHOT);
++
+   *ppstg = NULL;
+ 
+   storageEntryRef = findElement(
+@@ -8534,6 +8537,16 @@ static HRESULT create_storagefile(
+   if (STGM_SHARE_MODE(grfMode) == 0)
+       grfMode |= STGM_SHARE_DENY_NONE;
+ 
++  /* Transacted compound storage commits duplicate the whole storage tree
++   * (see TransactedSnapshotImpl_Commit), which is O(n^2) and makes repeated
++   * commits crawl. Open in direct mode instead. */
++  if (grfMode & STGM_TRANSACTED)
++  {
++      grfMode &= ~(STGM_TRANSACTED | STGM_NOSCRATCH | STGM_NOSNAPSHOT);
++      grfMode &= ~0x000000f0;
++      grfMode |= STGM_SHARE_EXCLUSIVE;
++  }
++
+   if ( FAILED( validateSTGM(grfMode) ))
+     goto end;
+ 
