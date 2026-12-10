@@ -200,6 +200,17 @@ and steps 20 to 60 do not depend on Fedora.
   since. A single `install.sh` run from start to finish on a fresh Fedora
   installation is still to be done.
 
+## Pro Tools too
+
+Building on the findings here, [@djimc](https://github.com/djimc) got **Avid
+Pro Tools** running under Wine as well, and shared their script and patches in
+[issue #4](https://github.com/ezjones/avid-media-composer-linux/issues/4).
+Tested on Debian Trixie with Pro Tools 24.10 and Wine 12.0-rc1 (Staging): Pro
+Tools starts, opens a session and plays, without needing wineasio. Their setup
+is separate from this repository: it makes its own prefix and frozen Wine
+build, and its patches are made against Wine 12.0-rc1. See the issue for the
+files and details.
+
 ## Repository layout
 
 ```
