@@ -12,6 +12,17 @@ export WINEPREFIX="$AVID_PREFIX"
 export WINEDEBUG="\${WINEDEBUG:--all}"
 # MediaEngineService.acf needs DLLs that live in the Editor Transcode folder.
 export WINEPATH='$AME_DIR_WIN'
+# ScriptSync searches Avid's embedded Elasticsearch, installed as the service
+# "AvidSearchDB"; under Wine Media Composer does not start it and the phonetic
+# indexer then logs "Indexing Database is not running" and never retries.
+# \`sc start\` can hang, so run it in the background and wait for its port.
+if ! timeout 5 "$WINE_BIN" sc query AvidSearchDB 2>/dev/null | grep -q RUNNING; then
+  nohup timeout 30 "$WINE_BIN" sc start AvidSearchDB >/dev/null 2>&1 &
+  for i in \$(seq 1 30); do
+    ss -tln 2>/dev/null | grep -q ':9281 ' && break
+    sleep 2
+  done
+fi
 cd "$MC_DIR" || exit 1
 exec "$WINE_BIN" ./AvidMediaComposer.exe "\$@"
 EOF

@@ -303,6 +303,40 @@ cause the lag, but removes the churn.
 
 ---
 
+## ScriptSync and phonetic search: the embedded search service must be running
+
+**Symptom:** ScriptSync fails with `Exception std::exception, what:Failed to
+create transform rule`, and `AvidPhoneticIndexer_log.txt` repeats `Indexing for
+mob "<clip>" failed` with `Error: Indexing Database is not running` for every
+clip.
+
+**Ruled out:** ICU and the machine-learning side. The message comes from
+`avidml.dll` next to ICU messages, but with the database running the same
+transcription indexes at 23 to 28 times realtime on the CPU, with no model or
+`cudnn` involved.
+
+**Cause:** ScriptSync searches an embedded Elasticsearch 8.19 (the `Search/`
+folder inside Media Composer, with its own JDK, on port 9281, TLS and a local
+user). It is installed as the Windows service `AvidSearchDB`. Under Wine Media
+Composer never starts that service: it stays `STOPPED` with exit code 1077
+("the service has not been started"), and the phonetic indexer marks the
+database unavailable and does not check again for as long as it runs.
+
+**Fix:** start the service and wait for its port **before** Media Composer
+starts:
+
+```
+wine sc start AvidSearchDB      # in the prefix, in the background: `sc start` can hang
+until ss -tln | grep -q ':9281 '; do sleep 2; done   # about 25 seconds
+```
+
+The service survives Media Composer exiting, so it only has to be started when
+it is stopped — which the launcher now does (step 50). A Media Composer that was
+already open keeps the stale "database not running" state, so the order matters:
+service first, then Media Composer.
+
+---
+
 ## Things that turned out not to matter
 
 - `WINE_HIDE_WINE_VERSION=1`: no effect.
@@ -310,7 +344,8 @@ cause the lag, but removes the churn.
 - Newer PACE License Support (6.x) or alternative Wine builds: not needed.
 - Missing `LIBEAY32.dll`/`SSLEAY32.dll` for `libavid-cppacs.dll` (Interplay media
   engine) and `cudnn64_9.dll` for the Python transcription module: logged at
-  startup, not fatal.
+  startup, not fatal. Transcription runs on the CPU without `cudnn` (indexing
+  measured at 23 to 28 times realtime).
 - A false alarm worth knowing: Fedora 45's `wine-pulseaudio` ships only
   `winepulse.so`, no `winepulse.drv`. That is correct for current Wine, where
   `mmdevapi` loads the Unix driver directly. Sound works.

@@ -40,6 +40,7 @@ patched "$WINE_PE_DIR/netapi32.dll"  utf16 'Wine\\LocalUsers'          "created 
 patched "$WINE_PE_DIR/advapi32.dll"  utf16 'Wine\\LocalUsers'          "recorded accounts can be looked up and signed in (fix 1)"
 patched "$WINE_UNIX_DIR/winex11.so"  ascii libXdamage.so.1             "frames are shown when they arrive (fix 6)"
 check "libXdamage.so.1 is installed (the X11 driver loads it at run time)" sh -c 'ldconfig -p | grep -q "libXdamage\.so\.1 "'
+check "the embedded search service is installed (ScriptSync)" timeout 10 "$WINE_BIN" sc query AvidSearchDB
 
 say "2. prefix: $AVID_PREFIX"
 sys32="$AVID_PREFIX/drive_c/windows/system32"
