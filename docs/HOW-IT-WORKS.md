@@ -303,6 +303,42 @@ cause the lag, but removes the churn.
 
 ---
 
+## 7. Monitors and menu text go black after a workspace switch
+
+**Symptom:** switch to another workspace and back, and the Composer returns with
+the source and record monitors black, or holding a stale, stretched frame.
+Menu labels can be missing until the pointer passes over them. Play brings the
+monitors back; the next redraw brings the labels back.
+
+**Ruled out:** the compositor (repeated with picom instead of xfwm4: same
+result); a missing repaint request (`xrefresh` repaints the interface and the
+timeline, but not the monitors); a stale window size (resizing by one pixel
+changes nothing); the frame-late fix of section 6 (the frame is not late, it is
+gone).
+
+**Cause:** the window manager unmaps a window that leaves the workspace, and an
+unmapped X window has no contents to restore — X11 has no equivalent of
+Windows' Desktop Window Manager copy. The compositor frees its own pixmap on
+unmap as well. Avid draws on demand, so the lost frame is not drawn again: the
+copy into the window only happens on the next `Direct3D/Vulkan` present, which
+is why one play (a new present) restores a monitor, and why hovering restores
+a label (it forces a redraw of that item).
+
+**Fix:** `patches/wine/0007-...patch`. On `Expose` the driver copies the last
+frame of each client surface of that window into it again
+(`X11DRV_present_client_surfaces`). Those copies use the same source DC as a
+present, so the patch also re-points that DC when the client window was
+resized — which Avid does when it re-lays out its monitors after the window is
+mapped again — otherwise the copy reads a buffer with the old geometry and the
+monitors show diagonal stripes.
+
+The same thing happened when a window was covered and uncovered, or minimized
+and restored, so the fix is not specific to workspaces. `WINEDEBUG=+x11drv`
+logs `presenting N client surface(s) of window ... again` when it acts;
+`docs/DIAGNOSTICS.md` has the shorter write-up used while diagnosing it.
+
+---
+
 ## Things that turned out not to matter
 
 - `WINE_HIDE_WINE_VERSION=1`: no effect.

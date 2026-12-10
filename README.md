@@ -219,7 +219,7 @@ scripts/                       the steps; lib.sh holds shared settings
 scripts/60-verify.sh           read-only check of every fix
 scripts/tools/                 build-wine-files.sh (builds the patched Wine files),
                                wnettest.c (checks Wine's network-drive answer)
-patches/wine/                  the six Wine patches (made for Wine 11.21, apply to 11.22)
+patches/wine/                  the eight Wine patches (made for Wine 11.21, apply to 11.22)
 .github/workflows/             CI that builds and publishes the patched Wine files
 docs/HOW-IT-WORKS.md           every problem: symptom, diagnosis, cause, fix
 docs/DIAGNOSTICS.md            how the problems were found, for the next one

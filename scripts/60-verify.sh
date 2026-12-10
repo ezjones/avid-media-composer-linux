@@ -39,6 +39,7 @@ patched "$WINE_PE_DIR/winmm.dll"     ""    ""                          "timer th
 patched "$WINE_PE_DIR/netapi32.dll"  utf16 'Wine\\LocalUsers'          "created accounts are recorded (fix 1)"
 patched "$WINE_PE_DIR/advapi32.dll"  utf16 'Wine\\LocalUsers'          "recorded accounts can be looked up and signed in (fix 1)"
 patched "$WINE_UNIX_DIR/winex11.so"  ascii libXdamage.so.1             "frames are shown when they arrive (fix 6)"
+patched "$WINE_UNIX_DIR/winex11.so"  ascii 'client surface(s) of window' "windows are drawn again after a workspace switch (fix 7)"
 check "libXdamage.so.1 is installed (the X11 driver loads it at run time)" sh -c 'ldconfig -p | grep -q "libXdamage\.so\.1 "'
 
 say "2. prefix: $AVID_PREFIX"
