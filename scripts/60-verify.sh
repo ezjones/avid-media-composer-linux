@@ -79,6 +79,13 @@ else
     pass "CoreUtils.dll is Avid's original: no Avid file is modified"
   fi
   check "Avid Link is installed" test -f "$AVID_PREFIX/drive_c/Program Files/Avid/Avid Link/Avid Link.exe"
+  # ScriptSync's search service. Read from the registry file, so that this script starts no
+  # Wine process. Not a failure when absent: it is Avid's own component, not one of the fixes.
+  if grep -qiE '^\[System\\\\(CurrentControlSet|ControlSet[0-9]+)\\\\Services\\\\AvidSearchDB\]' "$AVID_PREFIX/system.reg" 2>/dev/null; then
+    pass "Avid's search service is installed (ScriptSync and phonetic search; the launcher starts it)"
+  else
+    warn "Avid's search service (AvidSearchDB) is not installed: ScriptSync and phonetic search will not work"
+  fi
 fi
 check "launcher exists (~/.local/bin/avid-media-composer)" test -x "$HOME/.local/bin/avid-media-composer"
 

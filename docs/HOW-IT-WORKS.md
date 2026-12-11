@@ -339,6 +339,54 @@ logs `presenting N client surface(s) of window ... again` when it acts;
 
 ---
 
+## 8. ScriptSync and phonetic search: the embedded search service must be running
+
+**Symptom:** ScriptSync fails with `Exception std::exception, what:Failed to
+create transform rule`, and `AvidPhoneticIndexer_log.txt` repeats `Indexing for
+mob "<clip>" failed` with `Error: Indexing Database is not running` for every
+clip.
+
+**Ruled out:** ICU and the machine-learning side. The message comes from
+`avidml.dll` next to ICU messages, but with the database running the same
+transcription indexes at 23 to 28 times realtime on the CPU, with no model or
+`cudnn` involved.
+
+**Cause:** ScriptSync searches an embedded Elasticsearch 8.19 (the `Search/`
+folder inside Media Composer, with its own JDK, on port 9281, TLS and a local
+user). It is installed as the Windows service `AvidSearchDB`. Under Wine Media
+Composer never starts that service: it stays `STOPPED` with exit code 1077
+("the service has not been started"), and the phonetic indexer marks the
+database unavailable and does not check again for as long as it runs.
+
+**Fix:** start the service and wait for its port **before** Media Composer
+starts:
+
+```
+wine sc start AvidSearchDB      # in the prefix, in the background: `sc start` can hang
+until ss -tln | grep -q ':9281 '; do sleep 2; done   # about 25 seconds
+```
+
+The launcher does this (step 50), and only when there is something to wait
+for:
+
+- It asks `sc query AvidSearchDB` first. A running service is left alone; an
+  installation without the service prints no `STATE` line and Media Composer
+  starts at once.
+- After a failed start (the service is `STOPPED` again once `sc start` has
+  returned) it stops waiting, instead of sitting out the full minute.
+- `AVID_SEARCH_SERVICE=0` in the environment skips the service altogether, for
+  people who do not use ScriptSync or phonetic search.
+
+The service survives Media Composer exiting, so the wait of about 25 seconds
+happens once, on the first start after a login or a `wineserver -k`, not on
+every start. The other side of that: Elasticsearch and its JVM keep running
+after Media Composer quits. `wine sc stop AvidSearchDB` (or `wineserver -k`)
+in the prefix stops them. A Media Composer that was already open keeps the
+stale "database not running" state, so the order matters: service first, then
+Media Composer.
+
+---
+
 ## Things that turned out not to matter
 
 - `WINE_HIDE_WINE_VERSION=1`: no effect.
@@ -346,7 +394,8 @@ logs `presenting N client surface(s) of window ... again` when it acts;
 - Newer PACE License Support (6.x) or alternative Wine builds: not needed.
 - Missing `LIBEAY32.dll`/`SSLEAY32.dll` for `libavid-cppacs.dll` (Interplay media
   engine) and `cudnn64_9.dll` for the Python transcription module: logged at
-  startup, not fatal.
+  startup, not fatal. Transcription runs on the CPU without `cudnn` (indexing
+  measured at 23 to 28 times realtime).
 - A false alarm worth knowing: Fedora 45's `wine-pulseaudio` ships only
   `winepulse.so`, no `winepulse.drv`. That is correct for current Wine, where
   `mmdevapi` loads the Unix driver directly. Sound works.

@@ -90,6 +90,7 @@ tested.
 | Audio effects, including real-time audio effects | ✅ |
 | Color correction | ✅ |
 | Symphony option (Ultimate) | ✅ |
+| ScriptSync and phonetic search | ✅ (the embedded search service must be started first; the launcher does it) |
 
 What has not been tested is listed under [Known limits](#known-limits).
 
@@ -189,6 +190,13 @@ and steps 20 to 60 do not depend on Fedora.
   Wine's own Direct3D, so DXVK is required too.
 - With Media Composer First the splash says `License Type: None`, and First
   still runs.
+- ScriptSync and phonetic search need Avid's embedded search service
+  (`AvidSearchDB`) running **before** Media Composer starts: under Wine Media
+  Composer does not start it, and the phonetic indexer then logs `Indexing
+  Database is not running` and never retries. The launcher starts the service
+  and waits for its port: about 25 seconds, on the first start after a login.
+  The service keeps running after Media Composer quits. Start the launcher
+  with `AVID_SEARCH_SERVICE=0` to skip it.
 - Not yet tested: the full range of export formats, Titler+, AMA linking of
   every camera format, third-party AVX plugins, long editing sessions.
 - `MediaEngineService` (Interplay media engine) does not load: its OpenSSL DLLs
