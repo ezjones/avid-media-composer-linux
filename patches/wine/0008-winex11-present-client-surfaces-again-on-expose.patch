@@ -1,0 +1,83 @@
+--- a/dlls/winex11.drv/init.c
++++ b/dlls/winex11.drv/init.c
+@@ -504,6 +504,7 @@
+     struct x11drv_client_surface *surface = impl_from_client_surface( client );
+     HWND hwnd = client->hwnd, toplevel = client->toplevel;
+     RECT rect_dst = client->monitor_rect, rect_src, rect;
++    RECT rect_src_dc;
+     Drawable window;
+     HRGN region;
+ 
+@@ -521,6 +522,12 @@
+ 
+     if (get_dc_drawable( surface->hdc_dst, &rect ) != window || !EqualRect( &rect, &rect_dst ))
+         set_dc_drawable( surface->hdc_dst, window, &rect_dst, IncludeInferiors );
++    /* the client window may have been resized since the source DC was set up, for example when a
++     * program re-lays out its monitors after the window was mapped again */
++    rect_src_dc = rect_src;
++    OffsetRect( &rect_src_dc, -rect_src_dc.left, -rect_src_dc.top );
++    if (get_dc_drawable( surface->hdc_src, &rect ) != surface->window || !EqualRect( &rect, &rect_src_dc ))
++        set_dc_drawable( surface->hdc_src, surface->window, &rect_src_dc, IncludeInferiors );
+     if (region) NtGdiExtSelectClipRgn( surface->hdc_dst, region, RGN_COPY );
+ 
+     NtGdiStretchBlt( surface->hdc_dst, 0, 0, rect_dst.right - rect_dst.left, rect_dst.bottom - rect_dst.top,
+@@ -530,6 +537,39 @@
+     if (region) NtGdiDeleteObjectApp( region );
+ }
+ 
++/* Present the client surfaces of a window again when it is exposed, for instance after the
++ * window manager unmapped and mapped it for a workspace switch. The last frame is still in the
++ * client window, but the visible window has been cleared, and a program that draws on demand
++ * (Avid) does not repaint it until it draws something new. */
++void X11DRV_present_client_surfaces( HWND hwnd )
++{
++    struct x11drv_client_surface *surface, *present[16];
++    unsigned int i, count = 0;
++
++    pthread_mutex_lock( &client_surfaces_mutex );
++    LIST_FOR_EACH_ENTRY( surface, &client_surfaces, struct x11drv_client_surface, entry )
++    {
++        LONG ref;
++
++        if (count == ARRAY_SIZE(present)) break;
++        if (!surface->client.offscreen) continue;
++        if (surface->client.toplevel != hwnd && surface->client.hwnd != hwnd) continue;
++        /* the surface may be waiting for the mutex to be destroyed, only use it if it's still referenced */
++        for (ref = surface->client.ref; ref > 0;)
++        {
++            LONG prev = InterlockedCompareExchange( &surface->client.ref, ref + 1, ref );
++            if (prev == ref) { present[count++] = surface; break; }
++            ref = prev;
++        }
++    }
++    pthread_mutex_unlock( &client_surfaces_mutex );
++
++    if (!count) return;
++    TRACE( "presenting %u client surface(s) of window %p again\n", count, hwnd );
++    for (i = 0; i < count; i++) client_surface_present( &present[i]->client );
++    for (i = 0; i < count; i++) client_surface_release( &present[i]->client );
++}
++
+ static const struct client_surface_funcs x11drv_client_surface_funcs =
+ {
+     .size = sizeof(struct x11drv_client_surface),
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -879,6 +879,7 @@
+     release_win_data( data );
+ 
+     NtUserExposeWindowSurface( hwnd, flags, &rect );
++    X11DRV_present_client_surfaces( hwnd );
+     return TRUE;
+ }
+ 
+--- a/dlls/winex11.drv/x11drv.h
++++ b/dlls/winex11.drv/x11drv.h
+@@ -252,6 +252,7 @@
+ extern BOOL X11DRV_GetWindowStyleMasks( HWND hwnd, UINT style, UINT ex_style, UINT *style_mask, UINT *ex_style_mask );
+ extern BOOL X11DRV_GetWindowStateUpdates( HWND hwnd, UINT *state_cmd, UINT *swp_flags, RECT *rect, HWND *foreground );
+ extern struct client_surface *X11DRV_CreateClientSurface( HWND hwnd, int format, BOOL raw );
++extern void X11DRV_present_client_surfaces( HWND hwnd );
+ extern BOOL X11DRV_CreateWindowSurface( HWND hwnd, BOOL layered, const RECT *surface_rect, struct window_surface **surface );
+ extern void X11DRV_MoveWindowBits( HWND hwnd, const struct window_rects *old_rects,
+                                    const struct window_rects *new_rects, const RECT *valid_rects );

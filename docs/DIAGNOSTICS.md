@@ -94,6 +94,38 @@ Keep an eye on the size of trace logs, and stop the Wine server of the prefix
 (`wineserver -k`) after a traced run: it keeps the trace setting, and keeps
 logging, for every program started in that prefix until it exits.
 
+## Black monitors and missing menu text after a workspace switch
+
+Switch to another workspace and back, and the Composer can come back with the
+record and source monitors black (or holding a stale, stretched frame), and
+menu labels invisible until the pointer passes over them. Pressing play brings
+the monitors back; the next redraw brings the labels back.
+
+- **The window is unmapped, and the X server drops its contents.** The window
+  manager unmaps a window when it leaves the workspace, and an unmapped window
+  has no contents to restore when it is mapped again. Windows composites from a
+  copy the display server keeps; X11 has no such copy here, and the
+  compositor (xfwm4 or picom) frees its own pixmap on unmap as well.
+- **Avid draws on demand.** A program that redraws constantly hides this (it is
+  only ever one frame late). Avid paints when something changes, so the frame
+  that was lost is not drawn again: the copy into the window only happens on
+  the next `Direct3D/Vulkan` present (`X11DRV_client_surface_present`), which
+  is why play brings a monitor back and hovering brings a label back.
+- **Fix:** `patches/wine/0007-...patch`. On `Expose` the driver copies the last
+  frame of each client surface of that window into it again
+  (`X11DRV_present_client_surfaces`). Those copies go through the same
+  `hdc_src` as a present, so the patch also re-points the source DC when the
+  client window was resized, as happens when Avid re-lays out its monitors
+  after a map; otherwise the copy reads a buffer with the old geometry and the
+  monitors show stripes.
+- **To compare:** with `WINEDEBUG=+x11drv`, an `Expose` now logs
+  `presenting N client surface(s) of window ... again`. Without the patch the
+  window stays as the application left it until the next present.
+
+The same thing happens when a window is covered by another window and
+uncovered, or minimized and restored, so the fix is not specific to
+workspaces.
+
 ## Trying a Wine change safely
 
 On btrfs, `cp -a --reflink=auto` makes an instant copy of both the private Wine
