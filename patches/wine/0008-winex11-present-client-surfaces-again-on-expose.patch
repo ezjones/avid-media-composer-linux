@@ -18,7 +18,7 @@
 +    OffsetRect( &rect_src_dc, -rect_src_dc.left, -rect_src_dc.top );
 +    if (get_dc_drawable( surface->hdc_src, &rect ) != surface->window || !EqualRect( &rect, &rect_src_dc ))
 +        set_dc_drawable( surface->hdc_src, surface->window, &rect_src_dc, IncludeInferiors );
-     if (region) NtGdiExtSelectClipRgn( surface->hdc_dst, region, RGN_COPY );
+     NtGdiExtSelectClipRgn( surface->hdc_dst, region, RGN_COPY );
  
      NtGdiStretchBlt( surface->hdc_dst, 0, 0, rect_dst.right - rect_dst.left, rect_dst.bottom - rect_dst.top,
 @@ -530,6 +537,39 @@
