@@ -339,7 +339,7 @@ logs `presenting N client surface(s) of window ... again` when it acts;
 
 ---
 
-## ScriptSync and phonetic search: the embedded search service must be running
+## 8. ScriptSync and phonetic search: the embedded search service must be running
 
 **Symptom:** ScriptSync fails with `Exception std::exception, what:Failed to
 create transform rule`, and `AvidPhoneticIndexer_log.txt` repeats `Indexing for
@@ -366,10 +366,24 @@ wine sc start AvidSearchDB      # in the prefix, in the background: `sc start` c
 until ss -tln | grep -q ':9281 '; do sleep 2; done   # about 25 seconds
 ```
 
-The service survives Media Composer exiting, so it only has to be started when
-it is stopped — which the launcher now does (step 50). A Media Composer that was
-already open keeps the stale "database not running" state, so the order matters:
-service first, then Media Composer.
+The launcher does this (step 50), and only when there is something to wait
+for:
+
+- It asks `sc query AvidSearchDB` first. A running service is left alone; an
+  installation without the service prints no `STATE` line and Media Composer
+  starts at once.
+- After a failed start (the service is `STOPPED` again once `sc start` has
+  returned) it stops waiting, instead of sitting out the full minute.
+- `AVID_SEARCH_SERVICE=0` in the environment skips the service altogether, for
+  people who do not use ScriptSync or phonetic search.
+
+The service survives Media Composer exiting, so the wait of about 25 seconds
+happens once, on the first start after a login or a `wineserver -k`, not on
+every start. The other side of that: Elasticsearch and its JVM keep running
+after Media Composer quits. `wine sc stop AvidSearchDB` (or `wineserver -k`)
+in the prefix stops them. A Media Composer that was already open keeps the
+stale "database not running" state, so the order matters: service first, then
+Media Composer.
 
 ---
 

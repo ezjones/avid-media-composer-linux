@@ -12,16 +12,31 @@ export WINEPREFIX="$AVID_PREFIX"
 export WINEDEBUG="\${WINEDEBUG:--all}"
 # MediaEngineService.acf needs DLLs that live in the Editor Transcode folder.
 export WINEPATH='$AME_DIR_WIN'
-# ScriptSync searches Avid's embedded Elasticsearch, installed as the service
-# "AvidSearchDB"; under Wine Media Composer does not start it and the phonetic
-# indexer then logs "Indexing Database is not running" and never retries.
-# \`sc start\` can hang, so run it in the background and wait for its port.
-if ! timeout 5 "$WINE_BIN" sc query AvidSearchDB 2>/dev/null | grep -q RUNNING; then
-  nohup timeout 30 "$WINE_BIN" sc start AvidSearchDB >/dev/null 2>&1 &
-  for i in \$(seq 1 30); do
-    ss -tln 2>/dev/null | grep -q ':9281 ' && break
-    sleep 2
-  done
+# ScriptSync and phonetic search use Avid's embedded Elasticsearch, installed as
+# the service "AvidSearchDB". Under Wine Media Composer does not start it, and the
+# phonetic indexer then logs "Indexing Database is not running" and never retries,
+# so the service has to be up first. AVID_SEARCH_SERVICE=0 skips this. (The port
+# is read with ss, from iproute; without ss the service is left alone.)
+search_listening() { ss -tln 2>/dev/null | grep -q ':9281 '; }
+if [ "\${AVID_SEARCH_SERVICE:-1}" != 0 ] && command -v ss >/dev/null && ! search_listening; then
+  state=\$(timeout 10 "$WINE_BIN" sc query AvidSearchDB 2>/dev/null); rc=\$?
+  # No STATE line means the service is not installed: nothing to start or wait
+  # for. A timeout (124) is no answer at all, so the service is started anyway.
+  if [[ \$state != *RUNNING* ]] && { [[ \$state == *STATE* ]] || [ "\$rc" -eq 124 ]; }; then
+    # \`sc start\` can hang, so it runs in the background and the port is the signal.
+    nohup timeout 30 "$WINE_BIN" sc start AvidSearchDB >/dev/null 2>&1 &
+    start_pid=\$!
+    for _ in \$(seq 1 30); do
+      search_listening && break
+      sleep 2
+      # \`sc start\` has returned and the service is stopped again: the start failed.
+      if ! kill -0 "\$start_pid" 2>/dev/null \\
+         && timeout 5 "$WINE_BIN" sc query AvidSearchDB 2>/dev/null | grep -q STOPPED; then
+        break
+      fi
+    done
+    search_listening || echo "avid-media-composer: Avid's search service (AvidSearchDB) did not start; ScriptSync and phonetic search will not work" >&2
+  fi
 fi
 cd "$MC_DIR" || exit 1
 exec "$WINE_BIN" ./AvidMediaComposer.exe "\$@"
