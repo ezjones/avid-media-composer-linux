@@ -58,10 +58,10 @@ installer from avid.com, an Avid account and, for the paid editions, a licence.
 Tested on **Fedora 45 (x86_64, KDE Plasma on Wayland)** with Fedora's
 Wine 11.21 (Staging), DXVK, and **Media Composer 2026.8** (26.8.0.58987).
 
-Fedora 45 now ships Wine 11.22. All six patches apply to it, and ready-made
+Fedora 45 now ships Wine 11.23. The patches apply to it, and ready-made
 files for it are published under
 [Releases](https://github.com/ezjones/avid-media-composer-linux/releases), but
-Media Composer has not yet been run on 11.22.
+Media Composer has not yet been run on 11.23.
 
 | Edition | Licence | Result |
 |---|---|---|
@@ -170,8 +170,8 @@ and steps 20 to 60 do not depend on Fedora.
 - **Fedora Wine update:** the private Wine is a frozen copy and is not touched
   by dnf. To move to a newer Wine, rerun `scripts/10-get-wine.sh`. A weekly CI
   run publishes files for each new Fedora Wine; until it has, the script builds
-  them here. The patches were made for Wine 11.21 and also apply to 11.22; a
-  later version may need them refreshed. On the first start after moving to a
+  them here. The patches were made for Wine 11.21 and are refreshed for the
+  Wine Fedora ships (now 11.23); a later version may need them refreshed again. On the first start after moving to a
   newer Wine, Wine updates the prefix and may offer to install "Wine Mono"
   (its .NET replacement). Either answer is fine: Media Composer starts with or
   without it.
@@ -225,7 +225,7 @@ scripts/                       the steps; lib.sh holds shared settings
 scripts/60-verify.sh           read-only check of every fix
 scripts/tools/                 build-wine-files.sh (builds the patched Wine files),
                                wnettest.c (checks Wine's network-drive answer)
-patches/wine/                  the six Wine patches (made for Wine 11.21, apply to 11.22)
+patches/wine/                  the eight Wine patches (made for Wine 11.21, refreshed for 11.23)
 .github/workflows/             CI that builds and publishes the patched Wine files
 docs/HOW-IT-WORKS.md           every problem: symptom, diagnosis, cause, fix
 docs/DIAGNOSTICS.md            how the problems were found, for the next one
